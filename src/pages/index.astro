@@ -415,11 +415,6 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
         <a href="https://www.netresearch.de/" rel="noopener">Netresearch</a>; its content is licensed CC BY-SA 4.0 and
         its code MIT.
       </p>
-      <p class="small">
-        Test output on this page was produced by us on {SITE.checkedOn}. Results depend on your tools and version, so
-        rerun the commands before relying on them. Page design follows the
-        <a href="https://github.com/heydamir/unslop" rel="noopener">unslop</a> skill by Damir Sokolovsky.
-      </p>
     </div>
   </footer>
 </Base>
@@ -861,8 +856,7 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
   }
   .foot-grid {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 48px;
+    max-width: 760px;
   }
   .foot strong {
     font-weight: 500;
