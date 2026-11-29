@@ -1,0 +1,928 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import scanShot from '../assets/shots/scan.png';
+import macosShot from '../assets/shots/macos.png';
+import hookShot from '../assets/shots/hook.png';
+import repoShot from '../assets/shots/github-repo.jpg';
+
+const title = 'Security Audit Skill: install, run and read the output';
+const description =
+  'Independent, tested guide to the netresearch security-audit agent skill for Claude Code: install commands, a real scan of a vulnerable demo app, the macOS bash/grep trap, and the PreToolUse hook.';
+
+const facts = [
+  { value: SITE.version, label: 'Latest version in plugin.json' },
+  { value: '423', label: 'Checkpoint entries in checkpoints.yaml' },
+  { value: '42', label: 'Reference guides in references/' },
+  { value: '15', label: 'Scanner modules in scripts/scanners/' },
+];
+
+const results = [
+  { loc: 'import.php:6', what: 'SQL built by string concatenation', scanner: 'php', level: 'error' },
+  { loc: 'import.php:4', what: 'LIBXML_NOENT | LIBXML_DTDLOAD, flags that enable XXE', scanner: 'php', level: 'error' },
+  { loc: 'import.php:9', what: 'system() with $_POST input', scanner: 'php', level: 'error' },
+  { loc: 'import.php:8', what: 'echo $_GET without encoding', scanner: 'php', level: 'error' },
+  { loc: 'import.php:3', what: 'DOMDocument without visible XXE guard', scanner: 'php', level: 'warning' },
+  { loc: 'import.php:7', what: 'unserialize() on a cookie', scanner: 'php', level: 'warning' },
+  { loc: 'server.js:4', what: 'eval() on req.query.code', scanner: 'javascript, nodejs', level: 'error' },
+  { loc: 'server.js:6', what: 'innerHTML from location.hash', scanner: 'javascript', level: 'error' },
+  { loc: 'server.js:3', what: 'AWS access key pattern (AKIA…)', scanner: 'secrets', level: 'warning' },
+];
+
+const missed = [
+  { loc: 'import.php:10', what: "Loose comparison <code>$_POST['token'] == $expected</code>. The type juggling check printed “No obvious type juggling patterns detected”." },
+  { loc: 'server.js:5', what: "Reflected XSS through <code>res.send('&lt;div&gt;' + req.query.q)</code>. Neither JavaScript scanner flagged it." },
+  { loc: 'package.json', what: 'express 4.17.1 is old, but with no lock file and no npm audit run, no version check happened. The scanner only warned that the lock file is missing.' },
+];
+
+const installs = [
+  {
+    id: 'marketplace',
+    name: 'Claude Code marketplace',
+    note: 'The README recommends this route. It installs the skill and its PreToolUse hook.',
+    code: '/plugin marketplace add netresearch/claude-code-marketplace\n/plugin install security-audit@netresearch-claude-code-marketplace',
+  },
+  {
+    id: 'skills-dir',
+    name: 'Clone into ~/.claude/skills',
+    note: 'Needs Claude Code 2.1.157 or later. Loads as security-audit@skills-dir in the next session, hooks included. Update with git pull; there is no claude plugin update for this route.',
+    code: 'mkdir -p ~/.claude/skills\ngit clone https://github.com/netresearch/security-audit-skill.git \\\n  ~/.claude/skills/security-audit',
+  },
+  {
+    id: 'npx',
+    name: 'npx skills (skills.sh)',
+    note: 'Works with other Agent Skills clients. It installs SKILL.md only, so the hooks/ folder is skipped.',
+    code: 'npx skills add https://github.com/netresearch/security-audit-skill --skill security-audit',
+  },
+  {
+    id: 'composer',
+    name: 'Composer, for PHP projects',
+    note: 'Requires netresearch/composer-agent-skill-plugin ^2.0, which registers the skill for the project.',
+    code: 'composer require netresearch/security-audit-skill',
+  },
+];
+
+const refs = [
+  { group: 'Core', items: 'owasp-top10, cwe-top25, xxe-prevention, cvss-scoring, api-key-encryption' },
+  { group: 'Prevention', items: 'deserialization, path traversal, file upload, input validation, error message sanitization, SSH forced-command hardening' },
+  { group: 'Architecture', items: 'authentication patterns, security headers, security logging, cryptography, security invariants, indistinguishability defences' },
+  { group: 'Languages', items: 'PHP, Python, JavaScript/TypeScript, Node.js, Go' },
+  { group: 'Frameworks', items: 'TYPO3, TYPO3 Fluid, TypoScript, Symfony, React, Vue' },
+  { group: 'Cloud and IaC', items: 'AWS, Terraform, Kubernetes, Docker, Helm, Ansible' },
+  { group: 'AI agents', items: 'OWASP LLM Top 10 2025, auditing SKILL.md, AGENTS.md, CLAUDE.md, mcp.json and hooks.json' },
+  { group: 'DevSecOps', items: 'CI security pipeline, supply chain, automated scanning, GitHub Actions, secrets in git history, supply chain incident response' },
+];
+
+const faqs = [
+  {
+    q: 'Is this the official site of the skill',
+    a: 'No. securityauditskill.org is an independent page made for learning. It has no connection to Netresearch DTT GmbH, Anthropic or GitHub. The skill’s source and its maintainers are at github.com/netresearch/security-audit-skill.',
+  },
+  {
+    q: 'Does the skill send my code anywhere',
+    a: 'The bundled shell scanners run locally with grep and find. TruffleHog, if installed, runs with --no-verification unless you set SECURITY_AUDIT_VERIFY_SECRETS=1, which lets it contact services to verify candidate secrets. What the AI agent itself does with your code depends on the agent you use.',
+  },
+  {
+    q: 'Can I use the dispatcher in CI',
+    a: 'Yes. In our run it exited with status 1 when any scanner reported findings, so a CI step fails on findings without extra parsing. Run it under bash 4+ and GNU grep, which most Linux runners already have.',
+  },
+  {
+    q: 'What licence covers the skill',
+    a: 'Split licensing: code such as scripts and workflows is MIT, content such as SKILL.md and the reference guides is CC BY-SA 4.0.',
+  },
+  {
+    q: 'Does it replace Semgrep, CodeQL or Trivy',
+    a: 'No. The scanners are grep patterns, and our test shows they miss things (see the misses above). The skill’s own checklist tells you to run semgrep or opengrep, trivy fs and gitleaks as well.',
+  },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      name: SITE.name,
+      url: SITE.url,
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q + '?',
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    },
+  ],
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/" aria-label="securityauditskill.org home">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1.5 15 4v4.6c0 3.6-2.5 6.6-6 7.9-3.5-1.3-6-4.3-6-7.9V4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.2 9h5.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        securityauditskill<span>.org</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#install">Install</a>
+        <a href="#test-run">Test run</a>
+        <a href="#macos">macOS</a>
+        <a href="#hook">Hook</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="btn btn-quiet nav-cta" href={SITE.repo} rel="noopener">Source on GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="meta">Independent guide · checked {SITE.checkedOn} against v{SITE.version}</p>
+          <h1>What the security-audit skill finds, and what it misses</h1>
+          <p class="lede">
+            Netresearch’s <code>security-audit</code> is an Agent Skill for Claude Code and other agents. It bundles
+            OWASP and CWE reference guides, grep-based scanners for 13 ecosystems and a hook that warns before risky shell
+            commands. We installed it, ran it on a small vulnerable app and kept the output.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#install">Install commands</a>
+            <a class="btn btn-quiet" href="#test-run">See the test run</a>
+          </div>
+        </div>
+        <figure class="shot hero-shot">
+          <Image src={scanShot} alt="Terminal output of security-audit-dispatcher.sh on demo-app: SQL injection at import.php line 6, LIBXML_NOENT flagged as dangerous at line 4, command injection at line 9, unserialize at line 7" widths={[640, 960, 1320]} sizes="(max-width: 900px) 100vw, 640px" loading="eager" />
+          <figcaption><span class="loc">dispatcher.sh</span> Real output, PHP scanner section, bash 5 and GNU grep on macOS</figcaption>
+        </figure>
+      </div>
+      <div class="wrap">
+        <dl class="facts">
+          {facts.map((f) => (
+            <div>
+              <dt>{f.label}</dt>
+              <dd class="tabular">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="facts-note">Counted from a clone of the main branch on {SITE.checkedOn}. The README rounds these to “80+ PHP/TYPO3 checkpoints” and “41 reference guides”.</p>
+      </div>
+    </section>
+
+    <section class="band" id="what">
+      <div class="wrap two">
+        <div>
+          <p class="loc">SKILL.md</p>
+          <h2>What the skill is</h2>
+        </div>
+        <div class="prose">
+          <p>
+            An Agent Skill is a folder with a <code>SKILL.md</code> file that an agent loads when a task matches its
+            description. This one triggers on security work: audits, OWASP Top 10 and API and LLM Top 10 reviews,
+            CWE Top 25, CVSS v3.1 and v4.0 scoring, Terraform, Kubernetes and Docker reviews, AWS, and fixing a reported
+            vulnerability.
+          </p>
+          <p>
+            It ships three kinds of things. Reference guides the agent reads on demand. Shell scripts it can run:
+            <code>security-audit-dispatcher.sh</code> detects the stack from files like <code>composer.json</code>,
+            <code>package.json</code> or <code>go.mod</code> and runs the matching scanners, <code>security-audit.sh</code>
+            is PHP-only, and <code>github-security-audit.sh</code> checks a repository’s settings through the
+            <code>gh</code> CLI. And a <code>PreToolUse</code> hook for Bash commands.
+          </p>
+          <p>
+            The frontmatter limits the skill’s own tools to <code>grep</code>, <code>jq</code>, <code>gh</code>, Read, Glob
+            and Grep. It needs <code>uv</code> for the hook, bash 4+, GNU grep and <code>jq</code>. Composer, npm,
+            govulncheck and TruffleHog are optional and only used when found on <code>PATH</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="loc">README.md › Installation</p>
+          <h2>Install it</h2>
+          <p class="sub">Four of the routes the README lists. Pick one. If you want the hook, avoid npx.</p>
+        </div>
+        <div class="install-grid">
+          {installs.map((i) => (
+            <article class="card" id={i.id}>
+              <h3>{i.name}</h3>
+              <p class="card-note">{i.note}</p>
+              <Cmd code={i.code} />
+            </article>
+          ))}
+        </div>
+        <p class="after">
+          Then ask the agent something the skill covers, for example “Audit this code for XXE vulnerabilities” or
+          “Score this vulnerability using CVSS v4.0”. To run the scanner yourself, call the dispatcher with a project path:
+        </p>
+        <Cmd label="from the skill folder" code="./skills/security-audit/scripts/security-audit-dispatcher.sh /path/to/project" />
+      </div>
+    </section>
+
+    <section class="section band" id="test-run">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="loc">demo-app/</p>
+          <h2>Our test run on a vulnerable app</h2>
+          <p class="sub">
+            Two files with planted bugs: a PHP import endpoint and an Express route. Dispatcher from main at commit
+            <code>1fd193e</code>, run with Homebrew bash 5 and GNU grep.
+          </p>
+        </div>
+
+        <div class="code-pair">
+          <Cmd label="demo-app/src/import.php" code={`<?php
+$xml = file_get_contents('php://input');
+$doc = new DOMDocument();
+$doc->loadXML($xml, LIBXML_NOENT | LIBXML_DTDLOAD);
+$id = $_GET['id'];
+$rows = $pdo->query("SELECT * FROM users WHERE id = " . $id);
+$data = unserialize($_COOKIE['prefs']);
+echo $_GET['name'];
+system("convert " . $_POST['file'] . " out.png");
+if ($_POST['token'] == $expected) { login(); }`} />
+          <Cmd label="demo-app/src/server.js" code={`const express = require('express');
+const app = express();
+const AWS_SECRET = "AKIAIOSFODNN7EXAMPLE";
+app.get('/run', (req, res) => { eval(req.query.code); });
+app.get('/page', (req, res) => { res.send('<div>' + req.query.q + '</div>'); });
+document.getElementById('out').innerHTML = location.hash;`} />
+        </div>
+
+        <div class="results">
+          <div class="results-col">
+            <h3>Reported</h3>
+            <p class="small">The dispatcher detected <code>php javascript nodejs</code> and ran 4 scanners, secrets included. Exit status 1.</p>
+            <table>
+              <thead>
+                <tr><th scope="col">Location</th><th scope="col">Finding</th><th scope="col">Level</th></tr>
+              </thead>
+              <tbody>
+                {results.map((r) => (
+                  <tr>
+                    <td class="loc-cell">{r.loc}</td>
+                    <td>{r.what}<span class="scanner">{r.scanner}</span></td>
+                    <td><span class={`lvl lvl-${r.level}`}>{r.level}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p class="small">
+              Project-wide warnings too: no <code>declare(strict_types=1)</code>, no <code>composer.lock</code>, no
+              security headers config, no CSRF protection, no npm lock file. Totals per scanner: PHP 4 errors and 6
+              warnings, JavaScript 2 and 1, Node.js 1 and 1, secrets 0 and 2.
+            </p>
+          </div>
+          <div class="results-col">
+            <h3>Missed</h3>
+            <p class="small">Planted on purpose, not reported. Grep patterns cannot follow data flow, so treat a clean run as a first pass.</p>
+            <ul class="missed">
+              {missed.map((m) => (
+                <li>
+                  <span class="loc-cell">{m.loc}</span>
+                  <p set:html={m.what} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="macos">
+      <div class="wrap split">
+        <div class="split-copy">
+          <p class="loc">/bin/bash 3.2.57</p>
+          <h2>On a stock Mac the scanners go quiet</h2>
+          <p>
+            macOS ships bash 3.2 and BSD grep, which has no <code>-P</code>. We ran the same dispatcher on the same
+            app with <code>/bin/bash</code> and the system <code>PATH</code>. The PHP scanner printed
+            “No obvious SQL injection patterns detected” and ended with <code>Errors: 0</code>. So did the
+            JavaScript and Node.js scanners. Only the secrets scanner refused to run and named the cause.
+          </p>
+          <p>Error-level lines dropped from 7 to 1. Install the GNU tools and put them first on <code>PATH</code>:</p>
+          <Cmd code={`brew install bash grep jq
+export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
+/opt/homebrew/bin/bash scripts/security-audit-dispatcher.sh /path/to/project`} />
+          <p class="small">Paths are for Apple silicon Homebrew. On Intel Macs use <code>/usr/local</code> instead of <code>/opt/homebrew</code>.</p>
+        </div>
+        <figure class="shot">
+          <Image src={macosShot} alt="Terminal output with stock macOS bash: SQL injection check reports nothing, PHP summary Errors 0, secrets scanner says it requires Bash 4+" widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
+          <figcaption><span class="loc">bash 3.2</span> Same app, same commit, stock macOS shell</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section band" id="hook">
+      <div class="wrap split split-rev">
+        <figure class="shot">
+          <Image src={hookShot} alt="Hook output for curl piped to bash: HIGH severity, piping remote content directly to shell. Test suite: all 46 tests passed" widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
+          <figcaption><span class="loc">check_risky_command.py</span> Hook fed the same JSON Claude Code sends</figcaption>
+        </figure>
+        <div class="split-copy">
+          <p class="loc">hooks/hooks.json</p>
+          <h2>The hook warns, it never blocks</h2>
+          <p>
+            <code>hooks.json</code> registers a <code>PreToolUse</code> hook on the Bash tool. It runs
+            <code>uv run --offline scripts/check_risky_command.py || true</code> with a 2 second timeout. When a command
+            matches a pattern, the script returns <code>additionalContext</code> with a severity, which the agent sees
+            before running the command. It always exits 0.
+          </p>
+          <p>In our checks:</p>
+          <ul class="checks">
+            <li><code>curl -fsSL … | bash</code> <span class="lvl lvl-error">high</span> piping remote content to a shell</li>
+            <li><code>chmod 777 /var/www/uploads</code> <span class="lvl lvl-warning">medium</span> world-writable permissions</li>
+            <li><code>ls -la</code> no output, exit 0</li>
+          </ul>
+          <p class="small">The repo’s own pattern tests, <code>uv run scripts/test_risky_patterns.py</code>, passed 46 of 46.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="repo">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="loc">github.com/netresearch/security-audit-skill</p>
+          <h2>Where it lives</h2>
+          <p class="sub">
+            549 commits since December 2025, 46 tags, 54 stars when we checked. Also on Packagist as
+            <code>netresearch/security-audit-skill</code>, which replaces the abandoned <code>netresearch/agent-security-audit</code>.
+          </p>
+        </div>
+        <figure class="shot shot-light">
+          <Image src={repoShot} alt="GitHub repository page for netresearch/security-audit-skill showing folders .claude-plugin, hooks, scripts and skills/security-audit, 549 commits and 54 stars" widths={[700, 1100, 1422]} sizes="(max-width: 1160px) 100vw, 1112px" />
+          <figcaption><span class="loc">29 Nov 2026</span> Repository page at commit 1fd193e</figcaption>
+        </figure>
+        <div class="tree-grid">
+          <Cmd label="layout" code={`security-audit-skill/
+├── hooks/hooks.json              PreToolUse hook config
+├── scripts/check_risky_command.py
+├── skills/security-audit/
+│   ├── SKILL.md                  skill definition, v2.11.14
+│   ├── checkpoints.yaml          3,882 lines of checks
+│   ├── evals/evals.json          30 evals
+│   ├── references/               42 guides
+│   └── scripts/
+│       ├── security-audit-dispatcher.sh
+│       ├── security-audit.sh     PHP only
+│       ├── github-security-audit.sh
+│       └── scanners/             15 modules
+└── .claude-plugin/plugin.json`} />
+          <div class="refs">
+            <h3>What the reference guides cover</h3>
+            <dl>
+              {refs.map((r) => (
+                <div>
+                  <dt>{r.group}</dt>
+                  <dd>{r.items}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band" id="faq">
+      <div class="wrap two">
+        <div>
+          <p class="loc">FAQ</p>
+          <h2>Questions</h2>
+        </div>
+        <div class="faq">
+          {faqs.map((f) => (
+            <details>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-grid">
+      <p>
+        <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+        security-audit skill and is not affiliated with, endorsed by or connected to Netresearch DTT GmbH, Anthropic or
+        GitHub. Names belong to their owners. The skill is developed by
+        <a href="https://www.netresearch.de/" rel="noopener">Netresearch</a>; its content is licensed CC BY-SA 4.0 and
+        its code MIT.
+      </p>
+      <p class="small">
+        Test output on this page was produced by us on {SITE.checkedOn}. Results depend on your tools and version, so
+        rerun the commands before relying on them. Page design follows the
+        <a href="https://github.com/heydamir/unslop" rel="noopener">unslop</a> skill by Damir Sokolovsky.
+      </p>
+    </div>
+  </footer>
+</Base>
+
+<style>
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(245, 247, 250, 0.92);
+    backdrop-filter: saturate(1.2) blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-row {
+    height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 32px;
+  }
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 16px/1 var(--sans);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .logo span {
+    color: var(--muted);
+  }
+  .nav nav {
+    display: flex;
+    gap: 24px;
+    margin-left: auto;
+  }
+  .nav nav a {
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: 14px;
+    transition: color 150ms var(--ease);
+  }
+  .nav nav a:hover {
+    color: var(--text);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 10px;
+    font: 500 15px/1 var(--sans);
+    text-decoration: none;
+    transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn-primary {
+    background: var(--text);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    background: #222b3d;
+    color: #fff;
+  }
+  .btn-quiet {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--line-strong);
+  }
+  .btn-quiet:hover {
+    background: var(--raised);
+  }
+  .nav-cta {
+    height: 36px;
+    padding: 0 16px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  @media (max-width: 420px) {
+    .nav-cta {
+      padding: 0 12px;
+    }
+    .logo span {
+      display: none;
+    }
+  }
+
+  .loc {
+    font: 400 12px/16px var(--mono);
+    color: var(--accent-ink);
+    margin-bottom: 12px;
+  }
+  .meta {
+    font: 400 13px/20px var(--mono);
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+
+  .hero {
+    padding: 80px 0 64px;
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 56px;
+    align-items: center;
+  }
+  h1 {
+    font-size: 52px;
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+    max-width: 14ch;
+  }
+  .lede {
+    margin-top: 24px;
+    font-size: 18px;
+    line-height: 30px;
+    color: var(--text-2);
+    max-width: 36rem;
+  }
+  .actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 32px;
+    flex-wrap: wrap;
+  }
+
+  .shot {
+    margin: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--term);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+  }
+  .shot figcaption {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding: 10px 16px;
+    font-size: 13px;
+    line-height: 20px;
+    color: #a3a9b8;
+    background: #11141c;
+    border-top: 1px solid rgba(238, 240, 245, 0.08);
+  }
+  .shot figcaption .loc {
+    color: #8fa3d9;
+    margin: 0;
+  }
+  .shot-light {
+    background: var(--card);
+  }
+  .hero-shot img {
+    max-height: 560px;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 64px 0 0;
+    border-top: 1px solid var(--line-strong);
+  }
+  .facts > div {
+    padding: 20px 24px 0 0;
+  }
+  .facts dt {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--muted);
+  }
+  .facts dd {
+    margin: 8px 0 0;
+    font: 500 30px/1 var(--mono);
+  }
+  .facts-note {
+    margin-top: 20px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--muted);
+  }
+
+  .band {
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  #what {
+    padding: 80px 0;
+  }
+  .section {
+    padding: 96px 0;
+  }
+  h2 {
+    font-size: 34px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 48px;
+  }
+  .prose {
+    display: grid;
+    gap: 16px;
+    color: var(--text-2);
+  }
+  .section-head {
+    max-width: 720px;
+    margin-bottom: 40px;
+  }
+  .sub {
+    margin-top: 12px;
+    color: var(--text-2);
+    font-size: 17px;
+    line-height: 28px;
+  }
+  .small {
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--muted);
+  }
+
+  .install-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    padding: 24px;
+    display: grid;
+    gap: 12px;
+    align-content: start;
+  }
+  .card-note {
+    color: var(--text-2);
+    font-size: 15px;
+    line-height: 24px;
+    margin-bottom: 4px;
+  }
+  .after {
+    margin: 40px 0 16px;
+    max-width: 760px;
+    color: var(--text-2);
+  }
+
+  .code-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+  .results {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    gap: 48px;
+    margin-top: 48px;
+  }
+  .results-col {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 13px;
+    color: var(--muted);
+    padding: 8px 12px 8px 0;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  td {
+    padding: 12px 12px 12px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .loc-cell {
+    font: 400 13px/22px var(--mono);
+    color: var(--accent-ink);
+    white-space: nowrap;
+  }
+  .scanner {
+    display: block;
+    font: 400 12px/16px var(--mono);
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .lvl {
+    font: 400 12px/1 var(--mono);
+    padding: 4px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .lvl-error {
+    color: var(--bad);
+    background: rgba(196, 43, 43, 0.08);
+  }
+  .lvl-warning {
+    color: var(--warn);
+    background: rgba(138, 90, 0, 0.08);
+  }
+  .missed {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0;
+  }
+  .missed li {
+    padding: 16px 0;
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 4px;
+    font-size: 15px;
+    line-height: 24px;
+    color: var(--text-2);
+  }
+  .missed li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 56px;
+    align-items: center;
+  }
+  .split-copy {
+    display: grid;
+    gap: 16px;
+    color: var(--text-2);
+  }
+  .split-copy h2 {
+    margin-bottom: 4px;
+  }
+  .split-copy .loc {
+    margin-bottom: -4px;
+  }
+  .checks {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    font-size: 15px;
+  }
+  .checks li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  .tree-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: 40px;
+    margin-top: 40px;
+    align-items: start;
+  }
+  .refs dl {
+    margin: 16px 0 0;
+  }
+  .refs dl > div {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 22px;
+  }
+  .refs dt {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .refs dd {
+    margin: 0;
+    color: var(--text-2);
+  }
+
+  .faq {
+    display: grid;
+  }
+  details {
+    border-top: 1px solid var(--line-strong);
+    padding: 20px 0;
+  }
+  details:last-child {
+    border-bottom: 1px solid var(--line-strong);
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 500;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::after {
+    content: '+';
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+  details[open] summary::after {
+    content: '−';
+  }
+  details p {
+    margin-top: 12px;
+    color: var(--text-2);
+    max-width: 62ch;
+  }
+
+  .foot {
+    padding: 48px 0 64px;
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--text-2);
+  }
+  .foot-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 48px;
+  }
+  .foot strong {
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  @media (max-width: 900px) {
+    .hero {
+      padding: 48px 0 48px;
+    }
+    .hero-grid,
+    .two,
+    .split,
+    .results,
+    .tree-grid,
+    .code-pair,
+    .install-grid,
+    .foot-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+    .split-rev .shot {
+      order: 2;
+    }
+    h1 {
+      font-size: 38px;
+      max-width: none;
+    }
+    h2 {
+      font-size: 28px;
+    }
+    .facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 20px;
+      margin-top: 48px;
+    }
+    .section {
+      padding: 64px 0;
+    }
+    #what {
+      padding: 64px 0;
+    }
+    .nav nav {
+      display: none;
+    }
+    .nav-cta {
+      margin-left: auto;
+    }
+    .refs dl > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+  }
+  @media (max-width: 520px) {
+    td {
+      font-size: 14px;
+    }
+    .loc-cell {
+      white-space: normal;
+      word-break: break-all;
+    }
+  }
+</style>

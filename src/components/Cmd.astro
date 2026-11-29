@@ -1,0 +1,78 @@
+---
+interface Props {
+  code: string;
+  label?: string;
+}
+const { code, label } = Astro.props;
+---
+<figure class="cmd">
+  {label && <figcaption>{label}</figcaption>}
+  <div class="body">
+    <pre><code>{code}</code></pre>
+    <button type="button" class="copy" data-code={code} aria-label="Copy command">Copy</button>
+  </div>
+</figure>
+
+<style>
+  .cmd {
+    margin: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--term);
+    overflow: hidden;
+  }
+  figcaption {
+    font: 400 12px/16px var(--mono);
+    color: #a3a9b8;
+    padding: 8px 16px;
+    border-bottom: 1px solid rgba(238, 240, 245, 0.08);
+    background: #11141c;
+  }
+  .body {
+    position: relative;
+  }
+  pre {
+    margin: 0;
+    padding: 16px 72px 16px 16px;
+    color: #eef0f5;
+    font-size: 13px;
+    line-height: 20px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .copy {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(238, 240, 245, 0.12);
+    background: #1a1e28;
+    color: #a3a9b8;
+    font: 400 12px/1 var(--sans);
+    cursor: pointer;
+    transition: color 150ms var(--ease), background-color 150ms var(--ease);
+  }
+  .copy:hover {
+    color: #eef0f5;
+    background: #232838;
+  }
+  .copy:active {
+    transform: scale(0.97);
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.code ?? '');
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 1400);
+      } catch {
+        btn.textContent = 'Select and copy';
+      }
+    });
+  });
+</script>
