@@ -2,7 +2,7 @@
 export const SITE = {
   name: 'securityauditskill.org',
   url: 'https://securityauditskill.org',
-  GA_ID: '',
+  GA_ID: 'G-ZCS0M4Y6ZK',
   // Facts below were checked against the upstream repository on 29 Nov 2026.
   checkedOn: '29 Nov 2026',
   version: '2.11.14',
