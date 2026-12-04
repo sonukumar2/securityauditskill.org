@@ -1,0 +1,202 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import overwrite from '../assets/shots/compare/overwrite.png';
+import names from '../assets/shots/compare/names.png';
+import cfrisk from '../assets/shots/compare/cfrisk.png';
+
+const title = 'Netresearch vs Cloudflare security-audit skill: same name, different tools';
+const description =
+  'Two agent skills are both called security-audit. We installed both in Claude Code on 4 Dec 2026: what each one ships, how they clash, and how to keep both.';
+const testedOn = '4 Dec 2026';
+const CF = 'https://github.com/cloudflare/security-audit-skill';
+
+const rows = [
+  ['Commit we checked', '9f5bf7c, 1 Dec 2026 (v2.11.14)', 'c1c8a8c, 14 Sep 2026 (no version number)'],
+  ['Files in the skill folder', '63 files, 1.4 MB', '20 files, 348 KB'],
+  ['SKILL.md', '477 words; detail sits in 42 reference guides', '3,115 words, plus 13 phase and attack-class files'],
+  ['Works without a model', 'Yes. Shell scanners you can run yourself', 'No. The model and its sub-agents do the audit'],
+  ['Hook', 'PreToolUse warning on risky Bash commands', 'None'],
+  ['Install routes in the README', 'Marketplace, skills folder, npx, Composer, npm, release, git', 'npx skills only'],
+  ['What a run leaves behind', 'Scanner output in the terminal', 'findings.json, REPORT.md and more, in ~/security-audit-skill/<repo>/run-N'],
+  ['Running your code', 'Not part of the scanners: they grep source', 'Only inside an OS-enforced sandbox, otherwise the finding stays “needs_validation”'],
+  ['Snyk rating shown by npx skills', 'High Risk, 2 issues', 'Medium Risk, 1 issue'],
+  ['Licence', 'MIT for code, CC BY-SA 4.0 for content', 'MIT'],
+];
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-04',
+  url: `${SITE.url}/netresearch-vs-cloudflare-security-audit-skill/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · Claude Code 2.1.334 · macOS</p>
+      <h1>Netresearch vs Cloudflare <span class="nb">security-audit</span> skill</h1>
+      <p class="lede">
+        Both skills are named <code>security-audit</code>, but they do different jobs. Netresearch’s is a checklist with
+        grep scanners and a command hook. Cloudflare’s is a long method that has your agent run a multi-agent audit and
+        write a report. Installed with <code>npx skills</code> into the same project, the second one replaces the
+        first, and the only notice is one line in the summary box.
+      </p>
+
+      <h2 id="table">Side by side</h2>
+      <p>
+        Counted from clones of <a href={SITE.repo} rel="noopener">netresearch/security-audit-skill</a> and
+        <a href={CF} rel="noopener">cloudflare/security-audit-skill</a>.
+      </p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+        <table>
+          <thead><tr><th></th><th>Netresearch</th><th>Cloudflare</th></tr></thead>
+          <tbody>
+            {rows.map(([k, a, b]) => (<tr><th scope="row">{k}</th><td>{a}</td><td>{b}</td></tr>))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="overwrite">npx keeps only one of them</h2>
+      <p>
+        <code>npx skills</code> puts each skill in a folder named after the skill. Both are
+        <code>security-audit</code>, so the second install goes into the same folder. We installed Netresearch’s, then
+        Cloudflare’s, in one project:
+      </p>
+      <figure>
+        <a href={overwrite.src} aria-label="Open full-size screenshot"><Image src={overwrite} widths={widths} sizes={sizes} loading="eager" alt="Terminal: skills-lock.json shows netresearch after the first install. The Cloudflare install summary says overwrites: Claude Code. The lock file then shows cloudflare and the folder holds Cloudflare's files. Arrows point at the three lines." /></a>
+        <figcaption>First arrow: Netresearch’s copy is installed. Second: the only notice, which doesn’t name the skill it replaced. Third: the lock file and the folder are now Cloudflare’s. We hid the first install’s output and cut the second to its summary box.</figcaption>
+      </figure>
+      <p>
+        With <code>-y</code> there was no prompt and the exit code was 0. We did not test without <code>-y</code>. If a
+        teammate later runs <code>npx skills add</code> for “security-audit”, check which one
+        your <code>skills-lock.json</code> now points to:
+      </p>
+      <Cmd code={`jq -r '.skills["security-audit"].source' skills-lock.json`} />
+
+      <h2 id="both">How to keep both</h2>
+      <p>
+        Install Netresearch’s through the Claude Code marketplace, which makes it a plugin, and Cloudflare’s with
+        <code>npx skills</code>. They then load under different names:
+      </p>
+      <Cmd code={'claude plugin marketplace add netresearch/claude-code-marketplace\nclaude plugin install security-audit@netresearch-claude-code-marketplace\nnpx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit'} />
+      <figure>
+        <a href={names.src} aria-label="Open full-size screenshot"><Image src={names} widths={widths} sizes={sizes} alt="Terminal: the project has a security-audit skill folder and the Netresearch plugin is installed. Claude Code's slash commands include security-audit, security-audit:security-audit and security-review. Arrow points at that list." /></a>
+        <figcaption>The arrow marks the three commands Claude Code offered. We read the list from its start-up message, without logging in.</figcaption>
+      </figure>
+      <ul>
+        <li><code>/security-audit</code> is Cloudflare’s skill.</li>
+        <li><code>/security-audit:security-audit</code> is Netresearch’s plugin.</li>
+        <li><code>/security-review</code> is built into Claude Code and is neither.</li>
+      </ul>
+      <p>
+        Cloudflare’s <code>--global</code> option gave the same result next to the Netresearch plugin. It copies to
+        <code>~/.claude/skills/security-audit</code>, which is the folder Netresearch’s clone route uses, so don’t
+        combine those two.
+      </p>
+      <p>
+        If you just say “security audit this codebase”, both descriptions match. We have not tested which one Claude picks.
+        Type the slash command to choose.
+      </p>
+
+      <h2 id="snyk">The installer’s risk ratings</h2>
+      <figure>
+        <a href={cfrisk.src} aria-label="Open full-size screenshot"><Image src={cfrisk} widths={widths} sizes={sizes} alt="Terminal: npx skills install of the Cloudflare skill shows Gen Safe, Socket 0 alerts and Snyk Med Risk with 1 issue. Arrows point at Med Risk and the issue count." /></a>
+        <figcaption>Cloudflare’s skill: Snyk “Med Risk”, 1 issue. Netresearch’s got “High Risk”, 2 issues, on 3 Dec.</figcaption>
+      </figure>
+      <p>
+        We did not open either Snyk report, so we can’t tell you what the issues are or whether they matter. The address
+        is in the installer output.
+      </p>
+
+      <h2 id="which">Which one to use</h2>
+      <ul>
+        <li>
+          <strong>Netresearch</strong> if you want checks you can run without a model, in CI or by hand, and the
+          command hook. See <a href="/#test-run">what its scanners found and missed</a>.
+        </li>
+        <li>
+          <strong>Cloudflare</strong> if you want the agent to hunt for bugs and check each candidate with a second
+          agent. It asks for a model with parallel sub-agents, Node.js for its validators, and a sandbox before it runs
+          any of your code. Its README says one run found about half of what repeated runs found.
+        </li>
+      </ul>
+      <p>
+        Cloudflare’s skill is “guidance by default”. A question gets advice. A full audit with report files starts
+        only when you ask for an audit, a full review or a report, so ask clearly:
+      </p>
+      <Cmd code="security audit this codebase, output to ~/audits/demo-app" />
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>Each setup ran in its own empty home folder with the same small demo app.</li>
+        <li>Click a screenshot for full size. They show a real zsh session in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>We did not run an audit with either skill, so this page doesn’t compare findings.</li>
+        <li>We did not run Cloudflare’s validator scripts or their tests.</li>
+        <li>The “overwrites” line was checked both ways: installing Netresearch’s over Cloudflare’s showed it too.</li>
+        <li>Linux and Windows were not tested.</li>
+      </ul>
+      <p><a href="/install-security-audit-skill-claude-code/">All five Netresearch install routes, tested</a></p>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of either skill
+      and is not affiliated with, endorsed by or connected to Netresearch DTT GmbH, Cloudflare, Anthropic or GitHub.
+      Names belong to their owners.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  .nb { white-space: nowrap; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th[scope='row'] { font-weight: 500; font-size: 14px; color: var(--text); width: 26%; }
+  li strong { font-weight: 500; color: var(--text); }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>
