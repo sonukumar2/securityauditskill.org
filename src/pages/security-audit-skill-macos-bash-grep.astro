@@ -1,0 +1,179 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import passed from '../assets/shots/macos/passed.png';
+import quiet from '../assets/shots/macos/quiet.png';
+import grepcheck from '../assets/shots/macos/grepcheck.png';
+import secrets from '../assets/shots/macos/secrets.png';
+
+const title = 'security-audit skill on macOS: why the scan says PASSED, and the fix';
+const description =
+  'On a Mac the security-audit scanners can report a vulnerable app as clean. We ran all four bash and grep combinations on 5 Dec 2026: what each one reports, a 2-line check and the PATH fix.';
+const testedOn = '5 Dec 2026';
+
+const runs = [
+  { bash: '3.2.57 (stock)', grep: 'BSD 2.6.0 (stock)', php: '0 / 4', js: '0 / 1', node: '0 / 1', sec: 'Refused: needs bash 4', end: 'FAILED, exit 1', bad: true },
+  { bash: '3.2.57 (stock)', grep: 'GNU 3.12', php: '4 / 6', js: '2 / 1', node: '1 / 1', sec: 'Refused: needs bash 4', end: 'FAILED, exit 1', bad: false },
+  { bash: '5.3.20 (Homebrew)', grep: 'BSD 2.6.0 (stock)', php: '0 / 4', js: '0 / 1', node: '0 / 1', sec: '0 / 0', end: 'PASSED, exit 0', bad: true },
+  { bash: '5.3.20 (Homebrew)', grep: 'GNU 3.12', php: '4 / 6', js: '2 / 1', node: '1 / 1', sec: '0 / 2', end: 'FAILED, exit 1', bad: false },
+];
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-05',
+  url: `${SITE.url}/security-audit-skill-macos-bash-grep/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · macOS on Apple silicon · skill v{SITE.version}, commit 2381d06</p>
+      <h1>The security-audit skill on macOS: a clean scan that isn’t</h1>
+      <p class="lede">
+        If you install Homebrew’s bash but not GNU grep, the dispatcher scans a vulnerable app, prints “Security audit
+        PASSED” and exits 0. The scanners need <code>grep -P</code>, which the Mac’s grep doesn’t have, and they hide
+        the error. Put GNU grep and Homebrew’s bash first on <code>PATH</code> and the findings come back.
+      </p>
+
+      <figure>
+        <a href={passed.src} aria-label="Open full-size screenshot"><Image src={passed} widths={widths} sizes={sizes} loading="eager" alt="Terminal: with Homebrew bash 5.3.20 and the Mac's BSD grep 2.6.0, the dispatcher exits 0, all four scanners report Errors 0 and the summary says Security audit PASSED. Arrows point at the bash version, the grep version, exit 0 and PASSED." /></a>
+        <figcaption>The same demo app that has SQL injection, XXE, command injection and <code>eval()</code> on user input. Arrows: bash 5, the Mac’s grep, exit code 0, “PASSED”.</figcaption>
+      </figure>
+
+      <h2 id="check">Check your Mac in 2 lines</h2>
+      <p>Run these in the shell you will run the scanner from:</p>
+      <Cmd code={`grep -P '' /dev/null; echo "exit $?"\nbash -c 'echo $BASH_VERSION'`} />
+      <p>
+        You want <code>exit 1</code> from the first line, meaning grep understood <code>-P</code> and matched nothing.
+        <code>exit 2</code> means it rejected the option. The second line must print 4 or higher.
+      </p>
+      <figure>
+        <a href={grepcheck.src} aria-label="Open full-size screenshot"><Image src={grepcheck} widths={widths} sizes={sizes} alt="Terminal: the Mac's grep prints invalid option -- P and a usage message, exit 2. With GNU grep first on PATH the same command exits 1. Arrows point at both exit codes." /></a>
+        <figcaption>Top: the Mac’s grep, exit 2. Bottom: GNU grep, exit 1.</figcaption>
+      </figure>
+
+      <h2 id="fix">The fix</h2>
+      <Cmd code={`brew install bash grep
+export PATH="/opt/homebrew/opt/grep/libexec/gnubin:/opt/homebrew/bin:$PATH"
+bash scripts/security-audit-dispatcher.sh /path/to/project`} />
+      <ul>
+        <li>
+          Homebrew installs GNU grep as <code>ggrep</code>. The scanners call plain <code>grep</code>, so you need the
+          <code>gnubin</code> folder, which holds it under its usual name.
+        </li>
+        <li>
+          Starting the dispatcher with <code>/opt/homebrew/bin/bash</code> is not enough. It starts each scanner with
+          <code>bash "$SCANNER_SCRIPT"</code>, which takes the first <code>bash</code> on <code>PATH</code>.
+        </li>
+        <li>On an Intel Mac, use <code>/usr/local</code> in place of <code>/opt/homebrew</code>.</li>
+        <li>To keep the setting, add the <code>export</code> line to <code>~/.zshrc</code>.</li>
+      </ul>
+
+      <h2 id="matrix">All four combinations</h2>
+      <p>Same demo app, same commit. Each cell is errors / warnings for that scanner.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Results for each bash and grep combination">
+        <table>
+          <thead><tr><th>bash on PATH</th><th>grep on PATH</th><th>PHP</th><th>JavaScript</th><th>Node.js</th><th>Secrets</th><th>Summary</th></tr></thead>
+          <tbody>
+            {runs.map((r) => (
+              <tr class={r.bad ? 'bad' : ''}><td>{r.bash}</td><td>{r.grep}</td><td class="mono">{r.php}</td><td class="mono">{r.js}</td><td class="mono">{r.node}</td><td>{r.sec}</td><td>{r.end}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        grep decides what gets found. bash only decides whether the secrets scanner runs. On stock macOS the run still
+        fails with exit 1, but only because the secrets scanner refused to start, not because of any finding.
+      </p>
+      <figure>
+        <a href={quiet.src} aria-label="Open full-size screenshot"><Image src={quiet} widths={widths} sizes={sizes} alt="Terminal: with stock tools the dispatcher prints No obvious SQL injection patterns detected, No XML parsing detected and Errors 0 three times, then the secrets scanner asks for Bash 4. With GNU grep and Homebrew bash first on PATH it reports SQL injection, XXE and Errors 4, 2, 1, 0. Arrows point at those lines." /></a>
+        <figcaption>Top: stock tools. Bottom: the fix. Output filtered with <code>grep -E</code> to the SQL, XML and error-count lines.</figcaption>
+      </figure>
+
+      <h2 id="secrets">Fixing bash alone still loses secrets</h2>
+      <figure>
+        <a href={secrets.src} aria-label="Open full-size screenshot"><Image src={secrets} widths={widths} sizes={sizes} alt="Terminal: started with /opt/homebrew/bin/bash, the secrets scanner still says it requires Bash 4 and reports bash 3.2.57. With Homebrew bin first on PATH it runs, but reports Errors 0 and Warnings 0. Arrows point at the error and at Warnings 0." /></a>
+        <figcaption>First arrow: bash 5 started the dispatcher, but the scanner ran under 3.2. Second: with bash fixed and grep not, the secrets scanner finds nothing. With GNU grep it reports 2 warnings.</figcaption>
+      </figure>
+
+      <h2 id="why">Why the error disappears</h2>
+      <p>The PHP scanner runs each pattern like this:</p>
+      <Cmd label="scripts/scanners/php.sh:30" code={`matches=$(grep -rn -P "$pattern" "$dir" --include="*.php" 2>/dev/null || true)`} />
+      <p>
+        <code>2&gt;/dev/null</code> hides “invalid option -- P” and <code>|| true</code> hides the exit code. An empty
+        result looks the same as a clean file, so the scanner prints “✅ No obvious … detected”.
+      </p>
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>Each run used an empty environment with only the <code>PATH</code> shown, on the demo app from <a href="/#test-run">our test run</a>.</li>
+        <li>Click a screenshot for full size. They show a real zsh session in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>Linux and Intel Macs were not tested. Most Linux systems ship GNU grep and bash 5, but check with the two lines above.</li>
+        <li>We did not test other scripts in the skill, such as <code>security-audit.sh</code> or <code>github-security-audit.sh</code>.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic or GitHub. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  .nb { white-space: nowrap; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); font-size: 15px; line-height: 24px; }
+  .note strong { font-weight: 500; color: var(--text); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.bad td { color: var(--bad); }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>

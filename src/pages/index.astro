@@ -3,20 +3,20 @@ import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Cmd from '../components/Cmd.astro';
 import { SITE } from '../site.config';
-import scanShot from '../assets/shots/scan.png';
-import macosShot from '../assets/shots/macos.png';
-import hookShot from '../assets/shots/hook.png';
+import scanShot from '../assets/shots/macos/scan.png';
+import macosShot from '../assets/shots/macos/quiet.png';
+import hookShot from '../assets/shots/install/hook.png';
 import repoShot from '../assets/shots/github-repo.jpg';
 
 const title = 'Security Audit Skill: install, run and read the output';
 const description =
-  'Independent, tested guide to the netresearch security-audit agent skill for Claude Code: install commands, a real scan of a vulnerable demo app, the macOS bash/grep trap, and the PreToolUse hook.';
+  'Independent, tested guide to the Lufox (formerly Netresearch) security-audit agent skill for Claude Code: install commands, a real scan of a vulnerable demo app, the macOS bash/grep trap, and the PreToolUse hook.';
 
 const facts = [
   { value: SITE.version, label: 'Latest version in plugin.json' },
-  { value: '423', label: 'Checkpoint entries in checkpoints.yaml' },
+  { value: '424', label: 'Checkpoint entries in checkpoints.yaml' },
   { value: '42', label: 'Reference guides in references/' },
-  { value: '15', label: 'Scanner modules in scripts/scanners/' },
+  { value: '14', label: 'Scanner modules in scripts/scanners/' },
 ];
 
 const results = [
@@ -42,24 +42,24 @@ const installs = [
     id: 'marketplace',
     name: 'Claude Code marketplace',
     note: 'The README recommends this route. It installs the skill and its PreToolUse hook.',
-    code: '/plugin marketplace add netresearch/claude-code-marketplace\n/plugin install security-audit@netresearch-claude-code-marketplace',
+    code: '/plugin marketplace add lufox-digital/claude-code-marketplace\n/plugin install security-audit@netresearch-claude-code-marketplace',
   },
   {
     id: 'skills-dir',
     name: 'Clone into ~/.claude/skills',
     note: 'Needs Claude Code 2.1.157 or later. Loads as security-audit@skills-dir in the next session, hooks included. Update with git pull; there is no claude plugin update for this route.',
-    code: 'mkdir -p ~/.claude/skills\ngit clone https://github.com/netresearch/security-audit-skill.git \\\n  ~/.claude/skills/security-audit',
+    code: 'mkdir -p ~/.claude/skills\ngit clone https://github.com/lufox-digital/security-audit-skill.git \\\n  ~/.claude/skills/security-audit',
   },
   {
     id: 'npx',
     name: 'npx skills (skills.sh)',
-    note: 'Works with other Agent Skills clients. It installs SKILL.md only, so the hooks/ folder is skipped.',
-    code: 'npx skills add https://github.com/netresearch/security-audit-skill --skill security-audit',
+    note: 'Works with other Agent Skills clients. In our test it copied the skill folder, scripts and guides included, into the project, but not the hook.',
+    code: 'npx skills add https://github.com/lufox-digital/security-audit-skill --skill security-audit',
   },
   {
     id: 'composer',
     name: 'Composer, for PHP projects',
-    note: 'Requires netresearch/composer-agent-skill-plugin ^2.0, which registers the skill for the project.',
+    note: 'The package keeps its netresearch name. With Composer 2.8.3 this gave us v2.8.1, not the current release, because the current one needs Composer plugin API 2.9 or later.',
     code: 'composer require netresearch/security-audit-skill',
   },
 ];
@@ -78,11 +78,11 @@ const refs = [
 const faqs = [
   {
     q: 'Is this the official site of the skill',
-    a: 'No. securityauditskill.org is an independent page made for learning. It has no connection to Netresearch DTT GmbH, Anthropic or GitHub. The skill’s source and its maintainers are at github.com/netresearch/security-audit-skill.',
+    a: 'No. securityauditskill.org is an independent page made for learning. It has no connection to Lufox Digital GmbH (formerly Netresearch DTT GmbH), Anthropic or GitHub. The skill’s source and its maintainers are at github.com/lufox-digital/security-audit-skill.',
   },
   {
     q: 'Does the skill send my code anywhere',
-    a: 'The bundled shell scanners run locally with grep and find. TruffleHog, if installed, runs with --no-verification unless you set SECURITY_AUDIT_VERIFY_SECRETS=1, which lets it contact services to verify candidate secrets. What the AI agent itself does with your code depends on the agent you use.',
+    a: 'The bundled shell scanners read your files locally with grep and find. If composer, npm or govulncheck are installed, the dependency checks can contact package registries. TruffleHog, if installed, runs with --no-verification unless you set SECURITY_AUDIT_VERIFY_SECRETS=1, which lets it contact services to verify candidate secrets. What the AI agent itself does with your code depends on the agent you use.',
   },
   {
     q: 'Can I use the dispatcher in CI',
@@ -144,9 +144,11 @@ const jsonLd = {
           <p class="meta">Independent guide · checked {SITE.checkedOn} against v{SITE.version}</p>
           <h1>What the security-audit skill finds, and what it misses</h1>
           <p class="lede">
-            Netresearch’s <code>security-audit</code> is an Agent Skill for Claude Code and other agents. It bundles
+            Lufox’s <code>security-audit</code> is an Agent Skill for Claude Code and other agents. It bundles
             OWASP and CWE reference guides, grep-based scanners for 13 ecosystems and a hook that warns before risky shell
-            commands. We installed it, ran it on a small vulnerable app and kept the output.
+            commands. We ran its scanners on a small vulnerable app, kept the output and
+            <a href="/install-security-audit-skill-claude-code/">tested five ways to install it</a>. Lufox Digital was called
+            Netresearch DTT until December 2026.
           </p>
           <div class="actions">
             <a class="btn btn-primary" href="#install">Install commands</a>
@@ -154,8 +156,8 @@ const jsonLd = {
           </div>
         </div>
         <figure class="shot hero-shot">
-          <Image src={scanShot} alt="Terminal output of security-audit-dispatcher.sh on demo-app: SQL injection at import.php line 6, LIBXML_NOENT flagged as dangerous at line 4, command injection at line 9, unserialize at line 7" widths={[640, 960, 1320]} sizes="(max-width: 900px) 100vw, 640px" loading="eager" />
-          <figcaption><span class="loc">dispatcher.sh</span> Real output, PHP scanner section, bash 5 and GNU grep on macOS</figcaption>
+          <Image src={scanShot} alt="Terminal: security-audit-dispatcher.sh on demo-app reports SQL injection at import.php line 6, LIBXML_NOENT flagged as dangerous at line 4, command injection at line 9 and unserialize at line 7. Arrows point at three of the lines." widths={[640, 960, 1320]} sizes="(max-width: 900px) 100vw, 640px" loading="eager" />
+          <figcaption><span class="loc">dispatcher.sh</span> Real terminal capture, PHP section, GNU grep on macOS. Arrows added.</figcaption>
         </figure>
       </div>
       <div class="wrap">
@@ -219,7 +221,8 @@ const jsonLd = {
         </div>
         <p class="after">
           Then ask the agent something the skill covers, for example “Audit this code for XXE vulnerabilities” or
-          “Score this vulnerability using CVSS v4.0”. To run the scanner yourself, call the dispatcher with a project path:
+          “Score this vulnerability using CVSS v4.0”. To run the scanner yourself, call the dispatcher with a project path.
+          On a Mac, read <a href="#macos">the macOS note</a> first:
         </p>
         <Cmd label="from the skill folder" code="./skills/security-audit/scripts/security-audit-dispatcher.sh /path/to/project" />
       </div>
@@ -232,7 +235,8 @@ const jsonLd = {
           <h2>Our test run on a vulnerable app</h2>
           <p class="sub">
             Two files with planted bugs: a PHP import endpoint and an Express route. Dispatcher from main at commit
-            <code>1fd193e</code>, run with Homebrew bash 5 and GNU grep.
+            <code>2381d06</code> (5 Dec 2026), run with Homebrew bash 5 and GNU grep. Commit <code>1fd193e</code> on
+            29 Nov gave the same results.
           </p>
         </div>
 
@@ -298,23 +302,25 @@ document.getElementById('out').innerHTML = location.hash;`} />
     <section class="section" id="macos">
       <div class="wrap split">
         <div class="split-copy">
-          <p class="loc">/bin/bash 3.2.57</p>
+          <p class="loc">/usr/bin/grep 2.6.0-FreeBSD</p>
           <h2>On a stock Mac the scanners go quiet</h2>
           <p>
-            macOS ships bash 3.2 and BSD grep, which has no <code>-P</code>. We ran the same dispatcher on the same
-            app with <code>/bin/bash</code> and the system <code>PATH</code>. The PHP scanner printed
-            “No obvious SQL injection patterns detected” and ended with <code>Errors: 0</code>. So did the
-            JavaScript and Node.js scanners. Only the secrets scanner refused to run and named the cause.
+            macOS ships BSD grep, which has no <code>-P</code>. The scanners call <code>grep -P</code> and throw away its
+            error, so every check prints “No obvious … detected”. The PHP, JavaScript and Node.js scanners all ended with
+            <code>Errors: 0</code>. Only the secrets scanner refused to run, because it also needs bash 4.
           </p>
-          <p>Error-level lines dropped from 7 to 1. Install the GNU tools and put them first on <code>PATH</code>:</p>
+          <p>
+            Error-level lines dropped from 7 to 1. Put GNU grep and Homebrew’s bin first on <code>PATH</code>: the
+            dispatcher starts each scanner with the first <code>bash</code> it finds there.
+          </p>
           <Cmd code={`brew install bash grep jq
-export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
-/opt/homebrew/bin/bash scripts/security-audit-dispatcher.sh /path/to/project`} />
-          <p class="small">Paths are for Apple silicon Homebrew. On Intel Macs use <code>/usr/local</code> instead of <code>/opt/homebrew</code>.</p>
+export PATH="/opt/homebrew/opt/grep/libexec/gnubin:/opt/homebrew/bin:$PATH"
+bash scripts/security-audit-dispatcher.sh /path/to/project`} />
+          <p class="small">Paths are for Apple silicon Homebrew. On Intel Macs use <code>/usr/local</code> instead of <code>/opt/homebrew</code>. <a href="/security-audit-skill-macos-bash-grep/">All four bash and grep combinations, tested</a>.</p>
         </div>
         <figure class="shot">
-          <Image src={macosShot} alt="Terminal output with stock macOS bash: SQL injection check reports nothing, PHP summary Errors 0, secrets scanner says it requires Bash 4+" widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
-          <figcaption><span class="loc">bash 3.2</span> Same app, same commit, stock macOS shell</figcaption>
+          <Image src={macosShot} alt="Terminal: with stock macOS tools the dispatcher prints No obvious SQL injection patterns detected, No XML parsing detected and Errors 0 three times. With GNU grep first on PATH it reports SQL injection, XXE and Errors 4. Arrows point at those lines." widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
+          <figcaption><span class="loc">BSD vs GNU grep</span> Same app, same commit. Top: stock tools. Bottom: GNU grep first on PATH.</figcaption>
         </figure>
       </div>
     </section>
@@ -322,8 +328,8 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
     <section class="section band" id="hook">
       <div class="wrap split split-rev">
         <figure class="shot">
-          <Image src={hookShot} alt="Hook output for curl piped to bash: HIGH severity, piping remote content directly to shell. Test suite: all 46 tests passed" widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
-          <figcaption><span class="loc">check_risky_command.py</span> Hook fed the same JSON Claude Code sends</figcaption>
+          <Image src={hookShot} alt="Terminal: the hook prints a HIGH warning for curl piped to bash and exits 0. With uv missing it prints uv: command not found and also exits 0. Arrows point at both." widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
+          <figcaption><span class="loc">hooks.json</span> Run by hand with the command from the plugin. Without <code>uv</code> there is no warning.</figcaption>
         </figure>
         <div class="split-copy">
           <p class="loc">hooks/hooks.json</p>
@@ -340,7 +346,7 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
             <li><code>chmod 777 /var/www/uploads</code> <span class="lvl lvl-warning">medium</span> world-writable permissions</li>
             <li><code>ls -la</code> no output, exit 0</li>
           </ul>
-          <p class="small">The repo’s own pattern tests, <code>uv run scripts/test_risky_patterns.py</code>, passed 46 of 46.</p>
+          <p class="small">The repo’s own pattern tests, <code>uv run scripts/test_risky_patterns.py</code>, passed 46 of 46 on 29 Nov. <a href="/install-security-audit-skill-claude-code/#uv">Check that uv works</a>, or the hook stays silent.</p>
         </div>
       </div>
     </section>
@@ -348,16 +354,17 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
     <section class="section" id="repo">
       <div class="wrap">
         <div class="section-head">
-          <p class="loc">github.com/netresearch/security-audit-skill</p>
+          <p class="loc">github.com/lufox-digital/security-audit-skill</p>
           <h2>Where it lives</h2>
           <p class="sub">
-            549 commits since December 2025, 46 tags, 54 stars when we checked. Also on Packagist as
+            577 commits since December 2025 and 46 tags on 5 Dec; 54 stars on 29 Nov. The repository moved from the
+            netresearch organisation to lufox-digital in December 2026, and the old address redirects. Also on Packagist as
             <code>netresearch/security-audit-skill</code>, which replaces the abandoned <code>netresearch/agent-security-audit</code>.
           </p>
         </div>
         <figure class="shot shot-light">
           <Image src={repoShot} alt="GitHub repository page for netresearch/security-audit-skill showing folders .claude-plugin, hooks, scripts and skills/security-audit, 549 commits and 54 stars" widths={[700, 1100, 1422]} sizes="(max-width: 1160px) 100vw, 1112px" />
-          <figcaption><span class="loc">29 Nov 2026</span> Repository page at commit 1fd193e</figcaption>
+          <figcaption><span class="loc">29 Nov 2026</span> Repository page at commit 1fd193e, before the move to lufox-digital</figcaption>
         </figure>
         <div class="tree-grid">
           <Cmd label="layout" code={`security-audit-skill/
@@ -365,14 +372,14 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
 ├── scripts/check_risky_command.py
 ├── skills/security-audit/
 │   ├── SKILL.md                  skill definition, v2.11.14
-│   ├── checkpoints.yaml          3,882 lines of checks
+│   ├── checkpoints.yaml          4,103 lines of checks
 │   ├── evals/evals.json          30 evals
 │   ├── references/               42 guides
 │   └── scripts/
 │       ├── security-audit-dispatcher.sh
 │       ├── security-audit.sh     PHP only
 │       ├── github-security-audit.sh
-│       └── scanners/             15 modules
+│       └── scanners/             14 modules + common.sh
 └── .claude-plugin/plugin.json`} />
           <div class="refs">
             <h3>What the reference guides cover</h3>
@@ -411,9 +418,9 @@ export PATH="/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
     <div class="wrap foot-grid">
       <p>
         <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
-        security-audit skill and is not affiliated with, endorsed by or connected to Netresearch DTT GmbH, Anthropic or
+        security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly Netresearch DTT GmbH), Anthropic or
         GitHub. Names belong to their owners. The skill is developed by
-        <a href="https://www.netresearch.de/" rel="noopener">Netresearch</a>; its content is licensed CC BY-SA 4.0 and
+        <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and
         its code MIT.
       </p>
     </div>

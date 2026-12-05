@@ -12,7 +12,7 @@ import composer from '../assets/shots/install/composer.png';
 
 const title = 'Install the security-audit skill in Claude Code: 5 routes tested';
 const description =
-  'Five install routes for the netresearch security-audit skill, run on 3 Dec 2026 with Claude Code 2.1.334. Which ones load the hook, which version Composer gave us, and how to check yours.';
+  'Five install routes for the Lufox (formerly Netresearch) security-audit skill, run on 3 Dec 2026 with Claude Code 2.1.334. Which ones load the hook, which version Composer gave us, and how to check yours.';
 const testedOn = '3 Dec 2026';
 
 const routes = [
@@ -53,6 +53,13 @@ const jsonLd = {
         <code>uv</code> is installed: without it the hook fails quietly and you get no warning.
       </p>
 
+      <p class="note">
+        <strong>Renamed since our test.</strong> Netresearch DTT is now Lufox Digital, and the repositories moved to
+        <code>lufox-digital</code> on 4 Dec. The commands below use the new addresses. The old ones redirect, and the
+        screenshots still show them. The plugin ID still ends in <code>@netresearch-claude-code-marketplace</code>, and the
+        Composer and npm package names are unchanged. On 5 Dec the new marketplace address installed the same plugin.
+      </p>
+
       <h2 id="results">What each route gave us</h2>
       <div class="scroll" tabindex="0" role="region" aria-label="Install route results">
         <table>
@@ -67,7 +74,7 @@ const jsonLd = {
 
       <h2 id="marketplace">Marketplace</h2>
       <p>Run these in your shell. Inside a session, the same commands start with <code>/plugin</code>.</p>
-      <Cmd code={'claude plugin marketplace add netresearch/claude-code-marketplace\nclaude plugin install security-audit@netresearch-claude-code-marketplace'} />
+      <Cmd code={'claude plugin marketplace add lufox-digital/claude-code-marketplace\nclaude plugin install security-audit@netresearch-claude-code-marketplace'} />
       <figure>
         <a href={marketplace.src} aria-label="Open full-size screenshot"><Image src={marketplace} widths={widths} sizes={sizes} loading="eager" alt="Terminal: marketplace added, then security-audit installed with scope user. Arrows point at both success lines." /></a>
         <figcaption>The machine had no GitHub SSH key set up, so Claude Code cloned over HTTPS by itself. Scope “user” means every project gets the skill.</figcaption>
@@ -101,7 +108,7 @@ const jsonLd = {
 
       <h2 id="skills-dir">Clone into ~/.claude/skills</h2>
       <p>The README says this needs Claude Code 2.1.157 or later.</p>
-      <Cmd code={'mkdir -p ~/.claude/skills\ngit clone https://github.com/netresearch/security-audit-skill.git \\\n  ~/.claude/skills/security-audit'} />
+      <Cmd code={'mkdir -p ~/.claude/skills\ngit clone https://github.com/lufox-digital/security-audit-skill.git \\\n  ~/.claude/skills/security-audit'} />
       <p>
         It loaded as <code>security-audit@skills-dir</code> with the hook and the same token figures.
         <code>claude plugin update</code> failed on it with exit code 1, so update with git and start a new session:
@@ -116,7 +123,7 @@ const jsonLd = {
 
       <h2 id="npx">npx skills</h2>
       <p>Run from the project folder. We added the agent and <code>-y</code> flags to skip the prompts.</p>
-      <Cmd code={'npx -y skills add https://github.com/netresearch/security-audit-skill \\\n  --skill security-audit --agent claude-code -y'} />
+      <Cmd code={'npx -y skills add https://github.com/lufox-digital/security-audit-skill \\\n  --skill security-audit --agent claude-code -y'} />
       <figure>
         <a href={npx.src} aria-label="Open full-size screenshot"><Image src={npx} widths={widths} sizes={sizes} alt="Terminal: npx skills summary with Gen Safe, Socket 0 alerts and Snyk High Risk, the project install path, and a count of 0 hooks.json files. Arrows point at High Risk, the path and the 0." /></a>
         <figcaption>First arrow: Snyk’s rating. Second: the copy is in this project only. Third: no <code>hooks.json</code> was installed. The start of the output had scrolled off.</figcaption>
@@ -141,14 +148,14 @@ const jsonLd = {
         <figcaption>First arrow: v2.8.1 from April, not {SITE.version}. Second arrow: the reason. The first lines of the second command’s output were cut with <code>tail</code>.</figcaption>
       </figure>
       <p>
-        The current skill needs version 2 of Netresearch’s Composer plugin, which accepts plugin API 2.2.* or 2.9 and up.
+        The current skill needs version 2 of the maintainer’s Composer plugin, which accepts plugin API 2.2.* or 2.9 and up.
         Composer 2.8.3 has 2.6.0, so it picks an older skill without an error. Check what you got:
       </p>
       <Cmd code="composer show netresearch/security-audit-skill | grep versions" />
       <p>The constraint points to Composer 2.9 or later as the fix. We have not tested that upgrade.</p>
 
       <h2 id="npm">npm</h2>
-      <Cmd code={'npm install --save-dev \\\n  @netresearch/agent-skill-coordinator \\\n  github:netresearch/security-audit-skill'} />
+      <Cmd code={'npm install --save-dev \\\n  @netresearch/agent-skill-coordinator \\\n  github:lufox-digital/security-audit-skill'} />
       <p>
         This worked with coordinator 0.2.0. npm warned that the install scripts were not covered by
         <code>allowScripts</code>, but <code>AGENTS.md</code> was still written.
@@ -186,9 +193,9 @@ const jsonLd = {
   <footer class="wrap foot">
     <p>
       <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
-      security-audit skill and is not affiliated with, endorsed by or connected to Netresearch DTT GmbH, Anthropic or
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly Netresearch DTT GmbH), Anthropic or
       GitHub. Names belong to their owners. The skill is developed by
-      <a href="https://www.netresearch.de/" rel="noopener">Netresearch</a>; its content is licensed CC BY-SA 4.0 and its
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its
       code MIT.
     </p>
   </footer>
@@ -213,6 +220,8 @@ const jsonLd = {
   figure { margin: 24px 0; }
   figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
   figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); font-size: 15px; line-height: 24px; }
+  .note strong { font-weight: 500; color: var(--text); }
   .scroll { margin-top: 20px; overflow-x: auto; }
   table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
   th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }

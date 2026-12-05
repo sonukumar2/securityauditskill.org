@@ -7,7 +7,7 @@ import overwrite from '../assets/shots/compare/overwrite.png';
 import names from '../assets/shots/compare/names.png';
 import cfrisk from '../assets/shots/compare/cfrisk.png';
 
-const title = 'Netresearch vs Cloudflare security-audit skill: same name, different tools';
+const title = 'Lufox (Netresearch) vs Cloudflare security-audit skill: same name, different tools';
 const description =
   'Two agent skills are both called security-audit. We installed both in Claude Code on 4 Dec 2026: what each one ships, how they clash, and how to keep both.';
 const testedOn = '4 Dec 2026';
@@ -50,22 +50,27 @@ const jsonLd = {
   <main class="wrap">
     <article>
       <p class="meta">Tested {testedOn} · Claude Code 2.1.334 · macOS</p>
-      <h1>Netresearch vs Cloudflare <span class="nb">security-audit</span> skill</h1>
+      <h1>Lufox (Netresearch) vs Cloudflare <span class="nb">security-audit</span> skill</h1>
       <p class="lede">
-        Both skills are named <code>security-audit</code>, but they do different jobs. Netresearch’s is a checklist with
+        Both skills are named <code>security-audit</code>, but they do different jobs. Lufox’s, formerly Netresearch’s, is a checklist with
         grep scanners and a command hook. Cloudflare’s is a long method that has your agent run a multi-agent audit and
         write a report. Installed with <code>npx skills</code> into the same project, the second one replaces the
         first, and the only notice is one line in the summary box.
       </p>
 
+      <p class="note">
+        <strong>Renamed since our test.</strong> Netresearch DTT is now Lufox Digital, and its repositories moved to
+        <code>lufox-digital</code> on 4 Dec. Old addresses redirect. The screenshots below were taken before the move.
+      </p>
+
       <h2 id="table">Side by side</h2>
       <p>
-        Counted from clones of <a href={SITE.repo} rel="noopener">netresearch/security-audit-skill</a> and
+        Counted from clones of <a href={SITE.repo} rel="noopener">lufox-digital/security-audit-skill</a> (formerly netresearch) and
         <a href={CF} rel="noopener">cloudflare/security-audit-skill</a>.
       </p>
       <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
         <table>
-          <thead><tr><th></th><th>Netresearch</th><th>Cloudflare</th></tr></thead>
+          <thead><tr><th></th><th>Lufox (Netresearch)</th><th>Cloudflare</th></tr></thead>
           <tbody>
             {rows.map(([k, a, b]) => (<tr><th scope="row">{k}</th><td>{a}</td><td>{b}</td></tr>))}
           </tbody>
@@ -75,12 +80,12 @@ const jsonLd = {
       <h2 id="overwrite">npx keeps only one of them</h2>
       <p>
         <code>npx skills</code> puts each skill in a folder named after the skill. Both are
-        <code>security-audit</code>, so the second install goes into the same folder. We installed Netresearch’s, then
+        <code>security-audit</code>, so the second install goes into the same folder. We installed Lufox’s, then
         Cloudflare’s, in one project:
       </p>
       <figure>
         <a href={overwrite.src} aria-label="Open full-size screenshot"><Image src={overwrite} widths={widths} sizes={sizes} loading="eager" alt="Terminal: skills-lock.json shows netresearch after the first install. The Cloudflare install summary says overwrites: Claude Code. The lock file then shows cloudflare and the folder holds Cloudflare's files. Arrows point at the three lines." /></a>
-        <figcaption>First arrow: Netresearch’s copy is installed. Second: the only notice, which doesn’t name the skill it replaced. Third: the lock file and the folder are now Cloudflare’s. We hid the first install’s output and cut the second to its summary box.</figcaption>
+        <figcaption>First arrow: Lufox’s copy is installed, from its old netresearch address. Second: the only notice, which doesn’t name the skill it replaced. Third: the lock file and the folder are now Cloudflare’s. We hid the first install’s output and cut the second to its summary box.</figcaption>
       </figure>
       <p>
         With <code>-y</code> there was no prompt and the exit code was 0. We did not test without <code>-y</code>. If a
@@ -91,22 +96,22 @@ const jsonLd = {
 
       <h2 id="both">How to keep both</h2>
       <p>
-        Install Netresearch’s through the Claude Code marketplace, which makes it a plugin, and Cloudflare’s with
+        Install Lufox’s through the Claude Code marketplace, which makes it a plugin, and Cloudflare’s with
         <code>npx skills</code>. They then load under different names:
       </p>
-      <Cmd code={'claude plugin marketplace add netresearch/claude-code-marketplace\nclaude plugin install security-audit@netresearch-claude-code-marketplace\nnpx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit'} />
+      <Cmd code={'claude plugin marketplace add lufox-digital/claude-code-marketplace\nclaude plugin install security-audit@netresearch-claude-code-marketplace\nnpx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit'} />
       <figure>
         <a href={names.src} aria-label="Open full-size screenshot"><Image src={names} widths={widths} sizes={sizes} alt="Terminal: the project has a security-audit skill folder and the Netresearch plugin is installed. Claude Code's slash commands include security-audit, security-audit:security-audit and security-review. Arrow points at that list." /></a>
         <figcaption>The arrow marks the three commands Claude Code offered. We read the list from its start-up message, without logging in.</figcaption>
       </figure>
       <ul>
         <li><code>/security-audit</code> is Cloudflare’s skill.</li>
-        <li><code>/security-audit:security-audit</code> is Netresearch’s plugin.</li>
+        <li><code>/security-audit:security-audit</code> is Lufox’s plugin. The ID still says netresearch.</li>
         <li><code>/security-review</code> is built into Claude Code and is neither.</li>
       </ul>
       <p>
-        Cloudflare’s <code>--global</code> option gave the same result next to the Netresearch plugin. It copies to
-        <code>~/.claude/skills/security-audit</code>, which is the folder Netresearch’s clone route uses, so don’t
+        Cloudflare’s <code>--global</code> option gave the same result next to the Lufox plugin. It copies to
+        <code>~/.claude/skills/security-audit</code>, which is the folder Lufox’s clone route uses, so don’t
         combine those two.
       </p>
       <p>
@@ -117,7 +122,7 @@ const jsonLd = {
       <h2 id="snyk">The installer’s risk ratings</h2>
       <figure>
         <a href={cfrisk.src} aria-label="Open full-size screenshot"><Image src={cfrisk} widths={widths} sizes={sizes} alt="Terminal: npx skills install of the Cloudflare skill shows Gen Safe, Socket 0 alerts and Snyk Med Risk with 1 issue. Arrows point at Med Risk and the issue count." /></a>
-        <figcaption>Cloudflare’s skill: Snyk “Med Risk”, 1 issue. Netresearch’s got “High Risk”, 2 issues, on 3 Dec.</figcaption>
+        <figcaption>Cloudflare’s skill: Snyk “Med Risk”, 1 issue. Lufox’s got “High Risk”, 2 issues, on 3 Dec.</figcaption>
       </figure>
       <p>
         We did not open either Snyk report, so we can’t tell you what the issues are or whether they matter. The address
@@ -127,7 +132,7 @@ const jsonLd = {
       <h2 id="which">Which one to use</h2>
       <ul>
         <li>
-          <strong>Netresearch</strong> if you want checks you can run without a model, in CI or by hand, and the
+          <strong>Lufox</strong> if you want checks you can run without a model, in CI or by hand, and the
           command hook. See <a href="/#test-run">what its scanners found and missed</a>.
         </li>
         <li>
@@ -148,17 +153,17 @@ const jsonLd = {
         <li>Click a screenshot for full size. They show a real zsh session in an xterm.js terminal. The only edit is the red arrows.</li>
         <li>We did not run an audit with either skill, so this page doesn’t compare findings.</li>
         <li>We did not run Cloudflare’s validator scripts or their tests.</li>
-        <li>The “overwrites” line was checked both ways: installing Netresearch’s over Cloudflare’s showed it too.</li>
+        <li>The “overwrites” line was checked both ways: installing Lufox’s over Cloudflare’s showed it too.</li>
         <li>Linux and Windows were not tested.</li>
       </ul>
-      <p><a href="/install-security-audit-skill-claude-code/">All five Netresearch install routes, tested</a></p>
+      <p><a href="/install-security-audit-skill-claude-code/">All five Lufox install routes, tested</a></p>
     </article>
   </main>
 
   <footer class="wrap foot">
     <p>
       <strong>Independent and educational.</strong> securityauditskill.org is not the official website of either skill
-      and is not affiliated with, endorsed by or connected to Netresearch DTT GmbH, Cloudflare, Anthropic or GitHub.
+      and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly Netresearch DTT GmbH), Cloudflare, Anthropic or GitHub.
       Names belong to their owners.
     </p>
   </footer>
@@ -183,6 +188,8 @@ const jsonLd = {
   figure { margin: 24px 0; }
   figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
   figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); font-size: 15px; line-height: 24px; }
+  .note strong { font-weight: 500; color: var(--text); }
   .scroll { margin-top: 20px; overflow-x: auto; }
   table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
   th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
