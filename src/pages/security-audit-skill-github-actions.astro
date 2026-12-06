@@ -1,0 +1,244 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import summary from '../assets/shots/ci/summary.png';
+import versions from '../assets/shots/ci/brew-bash-versions.png';
+import passed from '../assets/shots/ci/brew-bash-passed.png';
+import fixed from '../assets/shots/ci/brew-bash-and-grep-failed.png';
+
+const title = 'Run the security-audit skill in GitHub Actions (tested workflow)';
+const description =
+  'A tested GitHub Actions workflow for the security-audit skill’s dispatcher. We ran it on Ubuntu and three macOS setups on 6 Dec 2026: one macOS job went green on a vulnerable app.';
+const testedOn = '6 Dec 2026';
+const repo = 'https://github.com/sonukumar2/security-audit-ci-demo';
+const run2 = `${repo}/actions/runs/47626458065`;
+const run1 = `${repo}/actions/runs/47626320035`;
+
+const jobs = [
+  { job: 'ubuntu-latest / stock', tools: 'bash 5.3.9, GNU grep 3.12', out: 'FAILED (3 scanners), secrets: 2 warnings', end: 'Red, exit 1', id: '146008916869', bad: false },
+  { job: 'macos-latest / stock', tools: 'bash 3.2.57, BSD grep 2.6.0', out: 'Scanners print OK; secrets refuses to run (needs Bash 4)', end: 'Red, exit 1', id: '146008917212', bad: true },
+  { job: 'macos-latest / brew-bash', tools: 'bash 5.3.20, BSD grep 2.6.0', out: 'Scanners failed: 0, Warnings: 0, “Security audit PASSED”', end: 'Green, exit 0', id: '146008917261', bad: true },
+  { job: 'macos-latest / brew-bash-and-grep', tools: 'bash 5.3.20, GNU grep', out: 'FAILED (3 scanners), secrets: 2 warnings', end: 'Red, exit 1', id: '146008917152', bad: false },
+];
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-06',
+  url: `${SITE.url}/security-audit-skill-github-actions/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+
+const workflow = `name: security-audit
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the skill, pinned to one commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lufox-digital/security-audit-skill
+          ref: 2381d06af1feed6087cd12c7f5f9462415161521
+          path: .security-audit-skill
+      - name: Scan
+        run: bash .security-audit-skill/skills/security-audit/scripts/security-audit-dispatcher.sh .`;
+
+const macSteps = `      - name: Homebrew bash
+        run: |
+          brew install bash
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - name: GNU grep
+        run: |
+          brew install grep
+          echo "$(brew --prefix)/opt/grep/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Show bash and grep
+        run: |
+          bash --version | head -1
+          grep --version | head -1`;
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · GitHub-hosted runners · skill v{SITE.version}, commit 2381d06</p>
+      <h1>Run the security-audit skill in GitHub Actions</h1>
+      <p class="lede">
+        The skill’s dispatcher is a plain bash script, so it runs in CI without Claude. It exits 1 when a scanner
+        finds something, which fails the job. Use <code>ubuntu-latest</code>. On <code>macos-latest</code>, installing
+        only Homebrew’s bash gave us a green check on an app full of planted bugs.
+      </p>
+
+      <figure>
+        <a href={summary.src} aria-label="Open full-size screenshot"><Image src={summary} widths={widths} sizes={sizes} loading="eager" alt="GitHub Actions run summary for the four-job matrix: ubuntu-latest stock, macos-latest stock and macos-latest brew-bash-and-grep failed, macos-latest brew-bash succeeded. An arrow points at the green brew-bash job." /></a>
+        <figcaption>
+          <a href={run2} rel="noopener">The public run</a>. Three red jobs are correct: the app has SQL injection,
+          XXE, command injection and a hard-coded key. The arrow points at the green one, which is wrong.
+        </figcaption>
+      </figure>
+
+      <h2 id="workflow">The workflow</h2>
+      <p>Save as <code>.github/workflows/security-audit.yml</code>. This is the Ubuntu job from our matrix, scanning the repo root.</p>
+      <Cmd label=".github/workflows/security-audit.yml" code={workflow} />
+      <ul>
+        <li>
+          The skill isn’t a GitHub Action, so a second <code>actions/checkout</code> fetches it into
+          <code>.security-audit-skill</code>. The <code>ref</code> pins one commit, so a change upstream can’t change
+          your results or run new code in your CI without you bumping it.
+        </li>
+        <li>Both <code>uses:</code> lines are pinned to a full commit SHA, not a tag.</li>
+        <li>
+          <code>contents: read</code> is all it needs. The dispatcher reads files and prints; it doesn’t call GitHub
+          or any other service.
+        </li>
+        <li>
+          The scan step fails on exit 1, which is the dispatcher’s exit when any scanner fails. No extra
+          <code>|| exit</code> is needed. Don’t add <code>continue-on-error</code> unless you want a report only.
+        </li>
+        <li>
+          Scanning <code>.</code> includes the <code>.security-audit-skill</code> folder. Our demo scanned a subfolder,
+          <code>app</code>, to avoid that. If the skill’s own files show up in findings, pass your source folder instead.
+        </li>
+      </ul>
+
+      <h2 id="results">What each runner reported</h2>
+      <p>Same demo app, same skill commit, one matrix. Click a job name for its log.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Results for each job in the matrix">
+        <table>
+          <thead><tr><th>Job</th><th>bash and grep on PATH</th><th>Dispatcher output</th><th>Check</th></tr></thead>
+          <tbody>
+            {jobs.map((j) => (
+              <tr class={j.bad ? 'bad' : ''}><td><a href={`${run2}/job/${j.id}`} rel="noopener">{j.job}</a></td><td class="mono">{j.tools}</td><td>{j.out}</td><td>{j.end}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Red rows are wrong answers. The stock macOS job fails, but for the wrong reason: every scanner printed
+        “✅ No obvious … detected” and only the secrets scanner’s refusal to start under bash 3.2 turned it red. Fix
+        bash and that last safety net goes too.
+      </p>
+
+      <h2 id="macos">If you must use macOS runners</h2>
+      <p>Add both Homebrew steps before the scan, and print the versions so the log proves which tools ran:</p>
+      <Cmd label="steps to add before Scan" code={macSteps} />
+      <p>
+        <code>$GITHUB_PATH</code> puts the folders first on <code>PATH</code> for the later steps. That matters
+        because the dispatcher starts each scanner with <code>bash "$SCANNER_SCRIPT"</code>, and the scanners call plain
+        <code>grep</code>. The Mac’s grep has no <code>-P</code>, and the scanners hide that error. The
+        <a href="/security-audit-skill-macos-bash-grep/">macOS guide</a> shows the same thing on a local Mac.
+      </p>
+
+      <h3>The green job with bash only</h3>
+      <figure>
+        <a href={versions.src} aria-label="Open full-size screenshot"><Image src={versions} widths={widths} sizes={sizes} alt="GitHub Actions log for macos-latest brew-bash: the Show bash and grep step prints GNU bash 5.3.20 and BSD grep 2.6.0. Arrows point at the green job and both version lines." /></a>
+        <figcaption>Homebrew bash 5.3.20, but still the runner’s BSD grep 2.6.0.</figcaption>
+      </figure>
+      <figure>
+        <a href={passed.src} aria-label="Open full-size screenshot"><Image src={passed} widths={widths} sizes={sizes} alt="GitHub Actions log for the same job: the secrets scanner reports Warnings 0, the dispatcher reports Scanners failed 0 and Security audit PASSED. Arrows point at all three." /></a>
+        <figcaption>The secrets scanner runs now, finds nothing, and the dispatcher prints “Security audit PASSED”.</figcaption>
+      </figure>
+
+      <h3>With GNU grep added</h3>
+      <figure>
+        <a href={fixed.src} aria-label="Open full-size screenshot"><Image src={fixed} widths={widths} sizes={sizes} alt="GitHub Actions log for macos-latest brew-bash-and-grep: the secrets scanner reports Warnings 2, the dispatcher prints Security audit FAILED with 3 scanners and the step ends with exit code 1. Arrows point at all three." /></a>
+        <figcaption>Same app: 2 secrets warnings, “Security audit FAILED (3 scanner(s)…)”, exit code 1. Now it matches Ubuntu.</figcaption>
+      </figure>
+
+      <h2 id="notes">Things we noticed</h2>
+      <ul>
+        <li>
+          GitHub push protection did not block the demo’s example AWS key (the well-known
+          <code>AKIAIOSFODNN7EXAMPLE</code> pattern). The skill’s secrets scanner did: both of its 2 warnings point at that one line in <code>server.js</code>.
+        </li>
+        <li>
+          The output is plain text with emoji, not SARIF, so findings don’t show up in the Security tab or as
+          annotations on the diff. You read them in the job log.
+        </li>
+        <li>
+          An <a href={run1} rel="noopener">earlier run</a> with only Ubuntu and stock macOS gave the same two red
+          results as the first two rows.
+        </li>
+      </ul>
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>
+          The demo repo, <a href={repo} rel="noopener">sonukumar2/security-audit-ci-demo</a>, is public. It holds a small
+          PHP and Node app with planted bugs and the matrix workflow. Don’t deploy it.
+        </li>
+        <li>Runs were triggered by a push to <code>main</code> on GitHub-hosted runners, {testedOn}.</li>
+        <li>Screenshots are of the GitHub Actions pages. The only edits are the red arrows and a crop of the top bar.</li>
+        <li>
+          Not tested: <code>pull_request</code> runs from forks, branch protection with this check as required,
+          self-hosted runners, Windows runners and the skill’s other scripts.
+        </li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic or GitHub. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  .nb { white-space: nowrap; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); font-size: 15px; line-height: 24px; }
+  .note strong { font-weight: 500; color: var(--text); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.bad td { color: var(--bad); }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>

@@ -316,7 +316,7 @@ document.getElementById('out').innerHTML = location.hash;`} />
           <Cmd code={`brew install bash grep jq
 export PATH="/opt/homebrew/opt/grep/libexec/gnubin:/opt/homebrew/bin:$PATH"
 bash scripts/security-audit-dispatcher.sh /path/to/project`} />
-          <p class="small">Paths are for Apple silicon Homebrew. On Intel Macs use <code>/usr/local</code> instead of <code>/opt/homebrew</code>. <a href="/security-audit-skill-macos-bash-grep/">All four bash and grep combinations, tested</a>.</p>
+          <p class="small">Paths are for Apple silicon Homebrew. On Intel Macs use <code>/usr/local</code> instead of <code>/opt/homebrew</code>. <a href="/security-audit-skill-macos-bash-grep/">All four bash and grep combinations, tested</a>, and <a href="/security-audit-skill-github-actions/">the same on GitHub Actions runners</a>.</p>
         </div>
         <figure class="shot">
           <Image src={macosShot} alt="Terminal: with stock macOS tools the dispatcher prints No obvious SQL injection patterns detected, No XML parsing detected and Errors 0 three times. With GNU grep first on PATH it reports SQL injection, XXE and Errors 4. Arrows point at those lines." widths={[600, 1000, 1320]} sizes="(max-width: 900px) 100vw, 560px" />
