@@ -1,0 +1,262 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import skillShot from '../assets/shots/semgrep/vs-skill.png';
+import semgrepShot from '../assets/shots/semgrep/vs-semgrep.png';
+import publicShot from '../assets/shots/semgrep/vs-public.png';
+
+const title = 'security-audit skill vs Semgrep: 26 planted bugs, tested';
+const description =
+  'We planted 26 bugs and 7 safe look-alikes in a PHP and Node app and ran the security-audit skill and Semgrep on it on 7 Dec 2026. Each found about half. Only 9 bugs were found by both.';
+const testedOn = '7 Dec 2026';
+
+// s = skill, g = Semgrep. 'y' found, 'n' missed, 'fp' flagged a safe line, '-' correctly quiet
+type Row = { id: string; bug: string; at: string; s: string; g: string; note?: string };
+const groups: { name: string; rows: Row[] }[] = [
+  { name: 'PHP · src/users.php and src/files.php', rows: [
+    { id: 'B1', bug: 'SQL injection, string concatenation', at: 'users.php:7', s: 'y', g: 'y' },
+    { id: 'B2', bug: 'SQL injection, variable inside the string', at: 'users.php:11', s: 'n', g: 'y' },
+    { id: 'B3', bug: 'SQL injection, built on one line, run on the next', at: 'users.php:15', s: 'y', g: 'y' },
+    { id: 'B4', bug: 'Reflected XSS, echo "Hello " . $_GET', at: 'users.php:23', s: 'n', g: 'n' },
+    { id: 'B5', bug: 'md5() on a password', at: 'users.php:29', s: 'n', g: 'n' },
+    { id: 'B6', bug: 'rand() for a token', at: 'users.php:35', s: 'y', g: 'n' },
+    { id: 'B7', bug: 'Hard-coded database password', at: 'users.php:41', s: 'y', g: 'n' },
+    { id: 'B8', bug: 'Command injection, system()', at: 'files.php:5', s: 'y', g: 'y' },
+    { id: 'B9', bug: 'eval() on POST data', at: 'files.php:11', s: 'y', g: 'y' },
+    { id: 'B10', bug: 'unserialize() on a cookie', at: 'files.php:14', s: 'y', g: 'y' },
+    { id: 'B11', bug: 'File inclusion, include $_GET', at: 'files.php:17', s: 'n', g: 'n' },
+    { id: 'B12', bug: 'Path traversal, fopen()', at: 'files.php:20', s: 'y', g: 'y' },
+    { id: 'B13', bug: 'SSRF, file_get_contents($_GET)', at: 'files.php:23', s: 'y', g: 'y' },
+    { id: 'B14', bug: 'Open redirect, header("Location: …")', at: 'files.php:26', s: 'n', g: 'n' },
+    { id: 'B15', bug: 'XXE, LIBXML_NOENT', at: 'files.php:30', s: 'y', g: 'n' },
+  ]},
+  { name: 'Node · src/server.js', rows: [
+    { id: 'B16', bug: 'AWS access key (AWS’s documented example)', at: 'server.js:10', s: 'y', g: 'n' },
+    { id: 'B17', bug: 'eval() on a query parameter', at: 'server.js:13', s: 'y', g: 'y' },
+    { id: 'B18', bug: 'Command injection, exec()', at: 'server.js:16', s: 'y', g: 'y' },
+    { id: 'B19', bug: 'SQL injection, string concatenation', at: 'server.js:20', s: 'n', g: 'n' },
+    { id: 'B20', bug: 'Reflected XSS, res.send(HTML + input)', at: 'server.js:29', s: 'n', g: 'y' },
+    { id: 'B21', bug: 'Path traversal, res.sendFile(input)', at: 'server.js:32', s: 'n', g: 'n' },
+    { id: 'B22', bug: 'Hard-coded JWT secret', at: 'server.js:35', s: 'n', g: 'y' },
+    { id: 'B23', bug: 'ReDoS, new RegExp(input)', at: 'server.js:38', s: 'n', g: 'y' },
+    { id: 'B24', bug: 'Open redirect, res.redirect(input)', at: 'server.js:41', s: 'n', g: 'y' },
+  ]},
+  { name: 'Browser JS · public/app.js', rows: [
+    { id: 'B25', bug: 'DOM XSS, innerHTML = location.hash', at: 'app.js:4', s: 'n', g: 'n', note: 'skill never read the file' },
+    { id: 'B26', bug: 'Math.random() for a session id', at: 'app.js:10', s: 'n', g: 'n', note: 'skill never read the file' },
+  ]},
+  { name: 'Safe look-alikes (should stay quiet)', rows: [
+    { id: 'S1', bug: 'PDO prepared statement', at: 'users.php:19', s: '-', g: '-' },
+    { id: 'S2', bug: 'echo htmlspecialchars($_GET…)', at: 'users.php:26', s: '-', g: '-' },
+    { id: 'S3', bug: 'password_hash()', at: 'users.php:32', s: '-', g: '-' },
+    { id: 'S4', bug: 'random_bytes()', at: 'users.php:38', s: '-', g: '-' },
+    { id: 'S5', bug: 'system() with escapeshellarg()', at: 'files.php:8', s: 'fp', g: 'fp' },
+    { id: 'S6', bug: 'db.query with a ? placeholder', at: 'server.js:25', s: '-', g: '-' },
+    { id: 'S7', bug: 'textContent = location.hash', at: 'app.js:7', s: '-', g: '-' },
+  ]},
+];
+const mark: Record<string, string> = { y: 'Found', n: 'Missed', fp: 'Flagged', '-': 'Quiet' };
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-07',
+  url: `${SITE.url}/security-audit-skill-vs-semgrep/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · macOS, GNU grep 3.12, bash 5.3 · skill v{SITE.version}, commit 2381d06 · Semgrep 1.188.0</p>
+      <h1>The security-audit skill vs Semgrep, on 26 planted bugs</h1>
+      <p class="lede">
+        We wrote a small PHP and Node app with 26 known bugs and 7 safe lines that look like bugs, then ran the
+        skill’s scanner script and Semgrep’s free rules on it. The skill found 13, Semgrep 14, and only 9 were the
+        same. Together they found 18. Eight bugs got past both.
+      </p>
+
+      <div class="score">
+        <div><b>13 / 26</b><span>skill dispatcher, 0.5 s</span></div>
+        <div><b>14 / 26</b><span>Semgrep p/default + p/secrets, about 19 s</span></div>
+        <div><b>18 / 26</b><span>found by at least one</span></div>
+        <div><b>1 / 7</b><span>safe lines flagged, the same one by both</span></div>
+      </div>
+
+      <h2 id="results">Every bug, and who found it</h2>
+      <p>
+        “Found” means the tool reported that exact line. Semgrep sometimes gives the right line a different name:
+        it calls the SSRF on <code>files.php:23</code> a “tainted filename”. We still count it.
+      </p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Each planted bug and whether each tool found it">
+        <table>
+          <thead><tr><th>#</th><th>Planted bug</th><th>Line</th><th>Skill</th><th>Semgrep</th></tr></thead>
+          <tbody>
+            {groups.map((grp) => (
+              <>
+                <tr class="group"><td colspan="5">{grp.name}</td></tr>
+                {grp.rows.map((r) => (
+                  <tr>
+                    <td class="mono">{r.id}</td>
+                    <td>{r.bug}{r.note && <span class="muted"> ({r.note})</span>}</td>
+                    <td class="mono">{r.at}</td>
+                    <td class={r.s === '-' ? 'n' : r.s}>{mark[r.s]}</td>
+                    <td class={r.g === '-' ? 'n' : r.g}>{mark[r.g]}</td>
+                  </tr>
+                ))}
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="skill">What the skill caught that Semgrep didn’t</h2>
+      <figure>
+        <a href={skillShot.src} aria-label="Open full-size screenshot"><Image src={skillShot} widths={widths} sizes={sizes} loading="eager" alt="Terminal: the security-audit dispatcher's flagged lines, sorted. Arrows point at system() with escapeshellarg, a safe line it flagged, and at the AWS example key, which Semgrep missed." /></a>
+        <figcaption>The skill’s flagged lines. Arrows: the safe <code>escapeshellarg()</code> line it flagged, and the AWS key Semgrep didn’t report.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Secrets in plain variables.</strong> The database password and the AWS key. Semgrep’s <code>p/secrets</code> ran 41 rules and reported neither. It may skip AWS’s published example key on purpose, so a real key could fare differently.</li>
+        <li><strong>XXE.</strong> The skill has a check for <code>LIBXML_NOENT</code>, the flag that turns entity loading on. Semgrep’s free PHP rules didn’t report it.</li>
+        <li><strong>Weak randomness in PHP.</strong> <code>rand()</code> for a token.</li>
+      </ul>
+
+      <h2 id="semgrep">What Semgrep caught that the skill didn’t</h2>
+      <figure>
+        <a href={semgrepShot.src} aria-label="Open full-size screenshot"><Image src={semgrepShot} widths={widths} sizes={sizes} alt="Terminal: Semgrep results as file, line and rule. Arrows point at exec-use on files.php line 8, the safe escapeshellarg line, at hardcoded-jwt-secret, at express-open-redirect and at tainted-sql-string on users.php line 11." /></a>
+        <figcaption>Semgrep’s results, one per rule. Arrows: the same false positive on line 8, then three bugs the skill missed.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Data flow.</strong> Semgrep follows a value from <code>$_GET</code> into a string, so it caught <code>"… name = '$name'"</code> on line 11. The skill’s grep pattern needs the <code>$_GET</code> and the query on one line, joined with a dot.</li>
+        <li><strong>Express routes.</strong> XSS through <code>res.send()</code>, open redirect, ReDoS and the hard-coded JWT secret. The skill’s Node checks cover <code>exec()</code>, <code>eval()</code> and a few others, not these.</li>
+      </ul>
+
+      <h2 id="public">The skill skipped a whole folder</h2>
+      <figure>
+        <a href={publicShot.src} aria-label="Open full-size screenshot"><Image src={publicShot} widths={widths} sizes={sizes} alt="Terminal: the dispatcher prints Scanning: app/src for each code scanner. Running the JavaScript scanner on app/public finds the innerHTML DOM XSS and Math.random. Running the dispatcher on app/public prints No supported languages/frameworks detected and exits 0. Arrows point at those lines." /></a>
+        <figcaption>Top: the code scanners read only <code>app/src</code>. Middle: run on <code>app/public</code>, the JavaScript scanner finds both bugs. Bottom: the dispatcher on that folder finds no project and exits 0.</figcaption>
+      </figure>
+      <p>
+        The JavaScript scanner looks for folders named <code>src</code>, <code>lib</code>, <code>app</code>,
+        <code>pages</code> and <code>components</code>. If one exists, it scans only those. Our browser code was in
+        <code>public/</code>, so the two bugs there were never read. The PHP scanner does the same with
+        <code>src</code> and <code>Classes</code>. Semgrep scanned all 6 files.
+      </p>
+      <p>To cover other folders, run the scanner on each one yourself:</p>
+      <Cmd code={`bash security-audit/scripts/scanners/javascript.sh app/public`} />
+      <p>
+        Pointing the dispatcher at that folder doesn’t work. It looks for a <code>package.json</code> or
+        <code>composer.json</code>, finds none, prints “No supported languages/frameworks detected” and exits 0. In
+        CI that is a pass.
+      </p>
+
+      <h2 id="both">What both missed</h2>
+      <ul>
+        <li><code>echo "Hello " . $_GET['name']</code>. The skill only matches <code>echo $_GET</code> with nothing in between.</li>
+        <li><code>md5($_POST['password'])</code>. The skill’s pattern expects a variable called <code>$password</code>.</li>
+        <li><code>include $_GET['page']</code>, <code>header("Location: " . $_GET…)</code>, the Node SQL injection and <code>res.sendFile(input)</code>.</li>
+        <li>The DOM XSS and <code>Math.random()</code> in <code>public/app.js</code>. Semgrep read the file and reported nothing.</li>
+      </ul>
+      <p>
+        Semgrep’s paid rules and its cross-file analysis may catch more. We only ran the free registry rules, without
+        logging in.
+      </p>
+
+      <h2 id="which">Which one to run</h2>
+      <ul>
+        <li>Run both if you can. About a third of each tool’s finds (4 of the skill’s 13, 5 of Semgrep’s 14) were missed by the other.</li>
+        <li>The skill is better at secrets and PHP config flags, needs only bash and grep, and finishes in under a second.</li>
+        <li>Semgrep is better at following input through code and at Express. It needs Python and downloads its rules on each run, so it needs a network.</li>
+        <li>Neither replaces reading the code. A third of the bugs got past both.</li>
+      </ul>
+
+      <h2 id="run">The commands</h2>
+      <Cmd label="the skill, with GNU grep and bash 5 on PATH" code={`bash security-audit/scripts/security-audit-dispatcher.sh app`} />
+      <Cmd label="Semgrep, free registry rules, no telemetry" code={`semgrep scan --config p/default --config p/secrets --metrics=off app`} />
+      <p>
+        On a Mac the skill needs GNU grep first on <code>PATH</code>, or it reports much less.
+        <a href="/security-audit-skill-macos-bash-grep/">The macOS guide</a> has the fix.
+      </p>
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>We wrote the app for this test. Each bug is one line and named in a comment. It is small and obvious, so treat the numbers as a sketch, not a benchmark.</li>
+        <li>Skill: commit 2381d06, run with Homebrew bash 5.3.20 and GNU grep 3.12. Semgrep 1.188.0 from PyPI, rule sets <code>p/default</code> (240 rules) and <code>p/secrets</code> (41 rules), <code>--metrics=off</code>.</li>
+        <li>Times are wall-clock on an Apple silicon Mac. Semgrep’s includes downloading its rules.</li>
+        <li>Screenshots are real zsh sessions in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>Not tested: Semgrep’s paid rules, <code>--config auto</code>, the skill with TruffleHog installed, and asking Claude to audit the app with the skill loaded. Claude reading the code would likely find more than the scripts.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic or GitHub. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  .nb { white-space: nowrap; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); font-size: 15px; line-height: 24px; }
+  .note strong { font-weight: 500; color: var(--text); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.bad td { color: var(--bad); }
+  td.y { color: var(--ok); font-weight: 500; }
+  td.n { color: var(--muted); }
+  td.fp { color: var(--bad); font-weight: 500; }
+  tr.group td { padding-top: 24px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
+  .score { margin-top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 760px; }
+  .score div { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); }
+  .score b { display: block; font: 500 28px/1.1 var(--sans); color: var(--text); }
+  .score span { display: block; margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
+  @media (max-width: 640px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .muted { color: var(--muted); }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>
