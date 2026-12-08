@@ -285,7 +285,7 @@ document.getElementById('out').innerHTML = location.hash;`} />
           </div>
           <div class="results-col">
             <h3>Missed</h3>
-            <p class="small">Planted on purpose, not reported. Grep patterns cannot follow data flow, so treat a clean run as a first pass. <a href="/security-audit-skill-vs-semgrep/">Against Semgrep on 26 planted bugs</a>, each found about half.</p>
+            <p class="small">Planted on purpose, not reported. Grep patterns cannot follow data flow, so treat a clean run as a first pass. <a href="/security-audit-skill-vs-semgrep/">Against Semgrep on 26 planted bugs</a>, each found about half. <a href="/security-audit-skill-typo3/">On a real TYPO3 extension</a> it passed, and 2 of its 6 warnings were plain false positives.</p>
             <ul class="missed">
               {missed.map((m) => (
                 <li>

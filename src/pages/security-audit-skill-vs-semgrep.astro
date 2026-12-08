@@ -154,7 +154,7 @@ const jsonLd = {
         The JavaScript scanner looks for folders named <code>src</code>, <code>lib</code>, <code>app</code>,
         <code>pages</code> and <code>components</code>. If one exists, it scans only those. Our browser code was in
         <code>public/</code>, so the two bugs there were never read. The PHP scanner does the same with
-        <code>src</code> and <code>Classes</code>. Semgrep scanned all 6 files.
+        <code>src</code> and <code>Classes</code>; <a href="/security-audit-skill-typo3/">on a TYPO3 extension</a> that leaves every Fluid template unread. Semgrep scanned all 6 files.
       </p>
       <p>To cover other folders, run the scanner on each one yourself:</p>
       <Cmd code={`bash security-audit/scripts/scanners/javascript.sh app/public`} />
