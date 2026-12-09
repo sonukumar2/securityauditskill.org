@@ -196,7 +196,8 @@ const jsonLd = {
           <p>
             The frontmatter limits the skill’s own tools to <code>grep</code>, <code>jq</code>, <code>gh</code>, Read, Glob
             and Grep. It needs <code>uv</code> for the hook, bash 4+, GNU grep and <code>jq</code>. Composer, npm,
-            govulncheck and TruffleHog are optional and only used when found on <code>PATH</code>.
+            govulncheck and TruffleHog are optional and only used when found on <code>PATH</code>. Without TruffleHog the secrets scanner
+            can only warn, never fail: <a href="/security-audit-skill-secrets-scanner/">our test of both modes</a> on 11 planted secrets.
           </p>
         </div>
       </div>
