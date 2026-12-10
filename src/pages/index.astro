@@ -191,7 +191,7 @@ const jsonLd = {
             <code>security-audit-dispatcher.sh</code> detects the stack from files like <code>composer.json</code>,
             <code>package.json</code> or <code>go.mod</code> and runs the matching scanners, <code>security-audit.sh</code>
             is PHP-only, and <code>github-security-audit.sh</code> checks a repository’s settings through the
-            <code>gh</code> CLI. And a <code>PreToolUse</code> hook for Bash commands.
+            <code>gh</code> CLI (<a href="/security-audit-skill-github-repo-audit/">without a working gh login it reports 3 criticals for any repo</a>). And a <code>PreToolUse</code> hook for Bash commands.
           </p>
           <p>
             The frontmatter limits the skill’s own tools to <code>grep</code>, <code>jq</code>, <code>gh</code>, Read, Glob

@@ -1,0 +1,261 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import noauthShot from '../assets/shots/github/gh-noauth.png';
+import publicShot from '../assets/shots/github/gh-public.png';
+import badtokenShot from '../assets/shots/github/gh-badtoken.png';
+
+const title = 'github-security-audit.sh: auditing a GitHub repo with the security-audit skill';
+const description =
+  'We ran the security-audit skill’s github-security-audit.sh with gh 2.106.1 on 10 Dec 2026, without a login and with a bad token. Both runs reported 3 CRITICAL findings for any repo, even one that does not exist, and the bad-token run marked SECURITY.md and CODEOWNERS as present.';
+const testedOn = '10 Dec 2026';
+
+// What the script said with no gh login vs what the public API shows for the same repo
+type Row = { check: string; noauth: string; badtoken: string; truth: string };
+const rows: Row[] = [
+  { check: 'Secret scanning', noauth: 'CRITICAL', badtoken: 'CRITICAL', truth: 'Not visible without admin access. The public API answer has no security_and_analysis field.' },
+  { check: 'Push protection', noauth: 'CRITICAL', badtoken: 'CRITICAL', truth: 'Same field, same answer.' },
+  { check: 'Branch protection on main', noauth: 'CRITICAL, branch “()”', badtoken: 'CRITICAL, branch is the error JSON', truth: '5 ruleset rules apply to main.' },
+  { check: 'Dependabot alerts', noauth: 'OK', badtoken: 'OK', truth: 'Not visible without auth. The OK comes from an error message.' },
+  { check: 'Dependabot security updates', noauth: 'HIGH', badtoken: 'HIGH', truth: 'Not visible without admin access.' },
+  { check: 'Default workflow permissions', noauth: 'INFO, unknown', badtoken: 'nothing printed', truth: 'Needs auth.' },
+  { check: 'Code scanning', noauth: 'MEDIUM', badtoken: 'MEDIUM', truth: 'Needs auth. A code_scanning ruleset rule exists.' },
+  { check: 'Private vulnerability reporting', noauth: 'INFO, unknown', badtoken: 'INFO, unknown', truth: 'Enabled. Public endpoint.' },
+  { check: 'SECURITY.md', noauth: 'MEDIUM, missing', badtoken: 'OK, exists', truth: 'Exists. Public endpoint.' },
+  { check: 'CODEOWNERS', noauth: 'LOW, missing', badtoken: 'OK, exists', truth: 'We did not check.' },
+  { check: 'Signed commits', noauth: 'LOW', badtoken: 'LOW', truth: 'Not checked, because branch protection was “missing”.' },
+];
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-10',
+  url: `${SITE.url}/security-audit-skill-github-repo-audit/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · macOS, bash 5.3, gh 2.106.1 · skill v2.12.1, commit e8b410d</p>
+      <h1>Auditing a GitHub repo with github-security-audit.sh</h1>
+      <p class="lede">
+        The skill’s <code>github-security-audit.sh</code> reads a repository’s security settings through the
+        <code>gh</code> CLI. It needs a working <code>gh</code> login, ideally with admin rights on the repo. We ran it
+        without one, and with a bad token. Both times it printed a full report with 3 CRITICAL findings and exited 1, for
+        a real repo and for one that does not exist.
+      </p>
+
+      <div class="score">
+        <div><b>3</b><span>CRITICAL findings with no login, any repo</span></div>
+        <div><b>exit 1</b><span>in every run on a named repo</span></div>
+        <div><b>1 line</b><span>differs between a real and a missing repo</span></div>
+        <div><b>2 false OKs</b><span>with a bad token: SECURITY.md, CODEOWNERS</span></div>
+      </div>
+
+      <h2 id="what">What the script checks</h2>
+      <p>
+        11 checks, each one <code>gh api</code> call or a few: secret scanning, push protection, branch protection (classic
+        or rulesets), Dependabot alerts, Dependabot security updates, default workflow permissions, code scanning,
+        private vulnerability reporting, <code>SECURITY.md</code>, <code>CODEOWNERS</code> and signed commits. It exits 1 if
+        any finding is CRITICAL, otherwise 0. It only sends GET requests and changes nothing.
+      </p>
+      <Cmd label="run it on any repo you can read" code={`gh auth status
+bash security-audit/scripts/github-security-audit.sh owner/repo`} />
+      <p>
+        Without an argument it asks <code>gh repo view</code> for the current repo. With no login that fails too, and the
+        script stops with “Could not determine repository” and exit 2. That is the only case where it refused to run.
+      </p>
+
+      <h2 id="noauth">No gh login: a full report anyway</h2>
+      <p>
+        We put the gh 2.106.1 release binary on <code>PATH</code> with an empty config folder, so it had no login, and
+        pointed the script at the skill’s own repo.
+      </p>
+      <figure>
+        <a href={noauthShot.src} aria-label="Open full-size screenshot"><Image src={noauthShot} widths={widths} sizes={sizes} loading="eager" alt="Terminal: gh version 2.106.1, gh auth status says not logged into any GitHub hosts. github-security-audit.sh on lufox-digital/security-audit-skill then warns it could not determine the access level and reports secret scanning and push protection disabled, no branch protection on default branch with empty parentheses, Dependabot alerts enabled, SECURITY.md missing and CODEOWNERS missing. Summary Critical 3, High 1, Medium 2, Low 2, exit 1. Arrows point at the empty branch name, the Dependabot OK, SECURITY.md missing and exit 1." /></a>
+        <figcaption>No login. Arrows: the empty branch name, an OK that was never checked, a wrong “missing”, and exit 1.</figcaption>
+      </figure>
+      <p>
+        The script does warn first: “Could not determine your access level”. Then it reports every check that came back
+        empty as a finding. Every <code>gh api</code> call failed with exit 4 and “To get started with GitHub CLI, please run:
+        gh auth login”, and the script’s helper turns any failure into an empty string. Empty reads as “not enabled”.
+      </p>
+      <ul>
+        <li><strong>The branch name is blank.</strong> The default branch query has a fallback, <code>.default_branch // "main"</code>, but that is a jq default. It only applies when gh answers, so the message reads “default branch ()”.</li>
+        <li><strong>Dependabot alerts “OK”.</strong> This check reads gh’s error text and looks for “Dependabot alerts are disabled” or “Not Found”. The login error contains neither, so the script falls through to <code>ok</code>.</li>
+      </ul>
+
+      <h2 id="public">What the public API says about the same repo</h2>
+      <p>
+        Some of these settings are public. We asked the GitHub API directly with <code>curl</code>, no token, a few minutes
+        later.
+      </p>
+      <figure>
+        <a href={publicShot.src} aria-label="Open full-size screenshot"><Image src={publicShot} widths={widths} sizes={sizes} alt="Terminal: curl against the GitHub API for lufox-digital/security-audit-skill. contents/SECURITY.md returns the name SECURITY.md, private-vulnerability-reporting returns enabled true, rules/branches/main lists deletion, non_fast_forward, copilot_code_review, merge_queue and code_scanning, and the default branch is main. Arrows point at SECURITY.md, enabled true and the rule list." /></a>
+        <figcaption>Unauthenticated <code>curl</code>. Arrows: <code>SECURITY.md</code> exists, private reporting is on, 5 rules protect <code>main</code>.</figcaption>
+      </figure>
+      <p>
+        So 2 of the script’s answers were wrong, not just unknown: <code>SECURITY.md</code> exists, and <code>main</code>
+        has ruleset protection. Private vulnerability reporting is on; the script said it could not tell. The secret
+        scanning and Dependabot settings are only shown to admins. The public answer for the repo has no
+        <code>security_and_analysis</code> field at all, so we can’t say what they really are.
+      </p>
+
+      <h2 id="table">Every check, side by side</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Each check, what the script reported and what the public API shows">
+        <table>
+          <thead><tr><th>Check</th><th>No login</th><th>Bad token</th><th>What we could verify</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td>{r.check}</td>
+                <td class="mono">{r.noauth}</td>
+                <td class="mono">{r.badtoken}</td>
+                <td class="muted">{r.truth}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="badtoken">A bad token is worse: the warning goes, false OKs appear</h2>
+      <p>
+        An expired or revoked token is a common state for <code>GH_TOKEN</code> in a shell or CI. We set it to a made-up
+        value and ran the script on a repo name that does not exist.
+      </p>
+      <figure>
+        <a href={badtokenShot.src} aria-label="Open full-size screenshot"><Image src={badtokenShot} widths={widths} sizes={sizes} alt="Terminal: diff of the no-login output for lufox-digital/security-audit-skill and nobody-xyz-123/does-not-exist shows only the Repository line differs. With GH_TOKEN set to not-a-real-token, gh api with --jq prints the raw Bad credentials JSON body, then gh: Bad credentials (HTTP 401), exit 1. The audit script on the nonexistent repo then prints OK Dependabot alerts are enabled, OK SECURITY.md exists, OK CODEOWNERS exists, Critical 3. Arrows point at the nonexistent repo line, Bad credentials, SECURITY.md exists and CODEOWNERS exists." /></a>
+        <figcaption>Top: with no login, a real and a nonexistent repo give the same report. Bottom: with a bad token, the nonexistent repo “has” a <code>SECURITY.md</code> and a <code>CODEOWNERS</code>.</figcaption>
+      </figure>
+      <p>
+        The cause is in gh, not GitHub. When an API call fails with a JSON error, gh 2.106.1 skips the <code>--jq</code>
+        filter and prints the raw error body to stdout, then exits 1. You can see it in the middle command above: we
+        asked for <code>.name // empty</code> and got the whole “Bad credentials” object. In gh’s source,
+        <code>pkg/cmd/api/api.go</code> only runs the filter when <code>serverError == ""</code>, and that is set for any
+        JSON answer with status 400 or higher.
+      </p>
+      <p>
+        The script’s helper is <code>gh api "$@" 2>/dev/null || echo ""</code>. It hides stderr but keeps that stdout.
+        So every check that tests “is the answer non-empty” passes on an error:
+      </p>
+      <ul>
+        <li><code>SECURITY.md</code> and <code>CODEOWNERS</code> report “exists”.</li>
+        <li>The access warning disappears. The check compares the answer to <code>false</code> and <code>unknown</code>, and the error JSON is neither.</li>
+        <li>The branch name in the message becomes the 4-line error JSON.</li>
+        <li>“Actions &amp; Workflows” prints nothing. The answer is not <code>read</code>, not <code>write</code> and not empty.</li>
+        <li>The code scanning count is the JSON, so bash prints “arithmetic syntax error” on stderr (line 166) and the check falls through to MEDIUM.</li>
+      </ul>
+      <p>The run still had 3 CRITICAL findings and exited 1, so a CI gate fails either way. The report itself can’t be trusted.</p>
+
+      <h3 id="404">Probably also with a valid token</h3>
+      <p>
+        A logged-in user asking for a missing <code>SECURITY.md</code> gets a 404 with a JSON body, which gh treats the
+        same way as our 401. So on a repo without the file, the script would likely print “SECURITY.md exists” too. We had
+        no valid token to confirm this, so treat it as unconfirmed. The skill’s own tests don’t catch it: their stand-in
+        for gh runs error bodies through <code>--jq</code>, which real gh does not do. All 4 GitHub audit tests passed when
+        we ran them at e8b410d. None of them covers a missing <code>SECURITY.md</code>.
+      </p>
+      <p>
+        The skill’s <code>docs/SECURITY-ASSURANCE.md</code> lists “A failed check is reported as a pass” as a threat its
+        scripts guard against. For this script, our runs show that it doesn’t, yet. We found no upstream issue about it on
+        10 Dec 2026 and did not file one.
+      </p>
+
+      <h3 id="fix">A small fix we tried</h3>
+      <p>
+        Dropping stdout when gh fails removes the false OKs. With this helper, the bad-token run reported
+        <code>SECURITY.md</code> and <code>CODEOWNERS</code> as missing, and the arithmetic error was gone. The
+        Dependabot alerts check and the access check don’t use the helper, so they still need their own fix.
+      </p>
+      <Cmd label="replacement for gh_api() in a local copy of the script" code={`gh_api() {
+    local out
+    out=$(gh api "$@" 2>/dev/null) || return 0
+    printf '%s\\n' "$out"
+}`} />
+
+      <h2 id="which">What to do</h2>
+      <ul>
+        <li>Run <code>gh auth status</code> first. If it does not say you are logged in, the script’s output tells you nothing about the repo.</li>
+        <li>Use an account with admin rights on the repo. The secret scanning, push protection and Dependabot fields are only returned to admins.</li>
+        <li>If the report starts with “Could not determine your access level”, ignore everything after it.</li>
+        <li>Double-check any “OK” for <code>SECURITY.md</code>, <code>CODEOWNERS</code> and Dependabot alerts on the repo’s Settings and Code pages.</li>
+        <li>In <a href="/security-audit-skill-github-actions/">GitHub Actions</a>, the job’s <code>GITHUB_TOKEN</code> is not an admin token, so expect the admin-only checks to come back as findings there. We did not test this.</li>
+      </ul>
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>Skill at commit e8b410d (v2.12.1, released after our last test on 0d8aff3). Homebrew bash 5.3.20, GNU grep 3.12, jq from Homebrew.</li>
+        <li>gh 2.106.1, the darwin arm64 release zip from GitHub, checked against the release’s SHA-256 file. Run with an empty <code>GH_CONFIG_DIR</code>, so no stored login was used.</li>
+        <li>Targets: <code>lufox-digital/security-audit-skill</code> and the made-up <code>nobody-xyz-123/does-not-exist</code>. Bad token: the literal string <code>not-a-real-token</code>.</li>
+        <li>Upstream tests: <code>python -m unittest scripts.test_audit_scripts.GitHubSecurityAuditTest</code>, with PyYAML added through <code>uv</code>. 4 tests, all passed.</li>
+        <li>Screenshots are real zsh sessions in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>Not tested: a valid login with or without admin rights, so the 404 case above is reasoned from gh’s source, not run. Also not tested: <code>GITHUB_TOKEN</code> in Actions, GitHub Enterprise, organisation-level settings, Linux, and Claude running the script with the skill loaded.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic or GitHub. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .score { margin-top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 760px; }
+  .score div { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); }
+  .score b { display: block; font: 500 28px/1.1 var(--sans); color: var(--text); }
+  .score span { display: block; margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
+  @media (max-width: 640px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .muted { color: var(--muted); }
+  td.muted { font-size: 14px; line-height: 22px; }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>
