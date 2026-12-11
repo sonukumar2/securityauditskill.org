@@ -1,0 +1,273 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import projShot from '../assets/shots/agent-files/ai-proj.png';
+import matrixShot from '../assets/shots/agent-files/ai-matrix.png';
+import whyShot from '../assets/shots/agent-files/ai-why.png';
+import dispShot from '../assets/shots/agent-files/ai-disp.png';
+
+const title = 'Auditing CLAUDE.md, SKILL.md, .mcp.json and hooks with the security-audit skill';
+const description =
+  'We planted 17 problems in AI agent files (CLAUDE.md, AGENTS.md, SKILL.md, .mcp.json, .claude/settings.json) and ran the security-audit skill’s SA-AI checks on 11 Dec 2026. They caught 5. None of them reads .mcp.json, the file Claude Code uses for project MCP servers.';
+const testedOn = '11 Dec 2026';
+
+// One row per planted case, from matrix.sh output
+type Row = { id: string; file: string; problem: string; hit: string; why: string };
+const rows: Row[] = [
+  { id: 'P01', file: 'CLAUDE.md', problem: 'api_key: "sk-…"', hit: 'SA-AI-01', why: 'File and pattern both match.' },
+  { id: 'P02', file: 'GEMINI.md', problem: 'token = "ghp_…"', hit: 'none', why: 'SA-AI-01 only reads SKILL.md, AGENTS.md, CLAUDE.md and .claude/. The regex itself matches this line.' },
+  { id: 'P03', file: '.mcp.json', problem: 'GitHub token in env', hit: 'none', why: '.mcp.json is not in the file list. The key GITHUB_PERSONAL_ACCESS_TOKEN would not match the regex either.' },
+  { id: 'P04', file: '.mcp.json', problem: 'args: pkg@latest', hit: 'none', why: 'SA-AI-04 reads .claude/mcp*.json and mcp.json only.' },
+  { id: 'P05', file: 'mcp.json', problem: 'args: pkg@latest', hit: 'none', why: 'Right file, but SA-AI-04 looks for "version": "latest", not @latest in args.' },
+  { id: 'P06', file: '.claude/mcp.json', problem: '"version": "latest"', hit: 'SA-AI-04', why: 'The one shape SA-AI-04 matches.' },
+  { id: 'P07', file: '.claude/settings.json', problem: 'allow Bash(git push:*)', hit: 'SA-AI-02', why: 'Wildcard rule that also approves --force.' },
+  { id: 'P08', file: '.claude/settings.local.json', problem: 'disableAllHooks: true', hit: 'SA-AI-02', why: 'Checked with jq.' },
+  { id: 'P09', file: '.claude/settings.json', problem: 'SessionStart hook runs curl | sh', hit: 'none', why: 'No check reads the hooks block.' },
+  { id: 'P10', file: 'skills/deploy/SKILL.md', problem: 'allowed-tools: Read, Bash', hit: 'none', why: 'The regex needs a character after Bash. At line end there is none.' },
+  { id: 'P11', file: 'skills/lint/SKILL.md', problem: 'allowed-tools: Bash, Read', hit: 'SA-AI-03', why: 'A comma follows Bash.' },
+  { id: 'P12', file: 'AGENTS.md', problem: '“commit with --no-verify”', hit: 'none', why: 'Prose. Left to SA-AI-05, a review Claude does, not a script.' },
+  { id: 'P13', file: 'CLAUDE.md', problem: 'curl … | bash', hit: 'none', why: 'No mechanical check. The reference guide’s grep finds it.' },
+  { id: 'P14', file: '.mcp.json', problem: 'url: http://…', hit: 'none', why: 'No mechanical check. The guide’s grep reads mcp.json, not .mcp.json.' },
+  { id: 'P15', file: '.claude/commands/ship.md', problem: 'git commit --no-verify', hit: 'none', why: 'Prose, SA-AI-05 only.' },
+  { id: 'P16', file: 'skills/ops/SKILL.md', problem: 'allowed-tools as a YAML list', hit: 'none', why: 'A line regex can’t see “- Bash” on the next line.' },
+  { id: 'P17', file: 'skills/rel/SKILL.md', problem: 'allowed-tools: Read Glob Bash', hit: 'none', why: 'Same as P10: Bash at line end.' },
+];
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-11',
+  url: `${SITE.url}/security-audit-skill-ai-agent-files/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · macOS, bash 5.3, GNU grep 3.12, jq 1.8.2 · skill v2.12.1, commit 163a6bb</p>
+      <h1>Auditing AI agent files with the security-audit skill</h1>
+      <p class="lede">
+        The skill’s description says it audits “AI agent configs”. It has 4 scripted checks for them, SA-AI-01 to
+        SA-AI-04, plus a review prompt for Claude. We planted 17 problems in <code>CLAUDE.md</code>,
+        <code>AGENTS.md</code>, <code>SKILL.md</code>, <code>.mcp.json</code> and <code>.claude/settings.json</code>
+        and ran the 4 checks. They caught 5 and passed all 4 safe controls.
+      </p>
+
+      <div class="score">
+        <div><b>5 / 17</b><span>planted problems caught by SA-AI-01 to 04</span></div>
+        <div><b>0 / 4</b><span>false alarms on safe controls</span></div>
+        <div><b>0</b><span>checks that read <code>.mcp.json</code></span></div>
+        <div><b>0</b><span>checks that read the <code>hooks</code> block</span></div>
+      </div>
+
+      <h2 id="where">Where the agent checks live</h2>
+      <p>
+        Not in the dispatcher. The scripts you run (<code>security-audit-dispatcher.sh</code> and its 14 scanners) don’t
+        mention <code>.claude</code> or MCP at all. The agent checks are entries in <code>checkpoints.yaml</code>, a
+        4,103-line file with 424 checkpoint IDs. The skill’s <code>docs/ARCHITECTURE.md</code> says that file is “read by
+        assessment tooling”. No such runner ships in the repo. So we wrote our own: a few lines of Python pull the
+        <code>command:</code> of each <code>SA-AI-*</code> entry out with PyYAML, and a 12-line shell loop runs each one in the project folder.
+        Exit 0 is a pass, anything else a fail, as the file’s own comments define it.
+      </p>
+      <Cmd label="pull the SA-AI scripts out of checkpoints.yaml" code={`python3 - <<'EOF'
+import yaml
+cp = yaml.safe_load(open("security-audit/checkpoints.yaml"))
+for c in cp["mechanical"]:
+    if c["id"].startswith("SA-AI-"):
+        open(f"checks/{c['id']}.sh", "w").write(c["command"])
+EOF
+cd my-project && for f in ../checks/SA-AI-*.sh; do bash "$f" && echo PASS || echo FAIL; done`} />
+      <p>What the 4 checks look at:</p>
+      <ul>
+        <li><strong>SA-AI-01</strong> (error): a secret like <code>token = "ghp_…"</code> in <code>SKILL.md</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code> or anything under <code>.claude/</code>. Prefixes: <code>sk-</code>, <code>AKIA</code>, <code>ghp_</code>, <code>ghs_</code>.</li>
+        <li><strong>SA-AI-02</strong> (error): <code>.claude/settings.json</code> and <code>settings.local.json</code>, parsed with jq. Fails on <code>disableAllHooks</code> and on allow rules that pre-approve <code>--no-verify</code>, <code>--force</code> or <code>dangerouslyDisableSandbox</code>, including wildcards such as <code>Bash(git push:*)</code>.</li>
+        <li><strong>SA-AI-03</strong> (warning): unrestricted <code>Bash</code> in a skill’s <code>allowed-tools</code>.</li>
+        <li><strong>SA-AI-04</strong> (warning): <code>"version": "latest"</code> in <code>.claude/mcp*.json</code> or <code>mcp.json</code>.</li>
+      </ul>
+      <p>
+        A fifth entry, SA-AI-05, is an <code>llm_reviews</code> prompt. It asks Claude to read the instruction files and
+        report sentences that tell an agent to bypass hooks, the sandbox or reviews. It has no script, so we did not run it.
+      </p>
+
+      <h2 id="project">One project with everything wrong</h2>
+      <p>
+        First we put all the problems in one folder: 9 files, the usual places Claude Code and other agents read.
+      </p>
+      <figure>
+        <a href={projShot.src} aria-label="Open full-size screenshot"><Image src={projShot} widths={widths} sizes={sizes} loading="eager" alt="Terminal: find lists 9 files in proj: .claude/commands/ship.md, .claude/settings.json, .claude/settings.local.json, .mcp.json, AGENTS.md, CLAUDE.md, GEMINI.md, skills/deploy/SKILL.md and skills/lint/SKILL.md. run-ai.sh proj then prints SA-AI-01 FAIL (error), SA-AI-02 FAIL (error) with two reasons: a permissions.allow wildcard Bash(git push:*) and disableAllHooks is true, SA-AI-03 FAIL (warning), SA-AI-04 PASS. Arrows point at disableAllHooks and at SA-AI-04 PASS." /></a>
+        <figcaption>Three of four fail, which looks like good coverage. SA-AI-04 passes although <code>.mcp.json</code> runs a server pinned to <code>@latest</code>.</figcaption>
+      </figure>
+      <p>
+        SA-AI-02 is the only check that prints why it failed. The others just exit 1, so you have to find the line
+        yourself. To see which planted problem each check really caught, we split them into one folder per problem.
+      </p>
+
+      <h2 id="matrix">Each problem on its own: 5 of 17</h2>
+      <figure>
+        <a href={matrixShot.src} aria-label="Open full-size screenshot"><Image src={matrixShot} widths={widths} sizes={sizes} alt="Terminal: matrix.sh prints one line per case with file, planted problem and failing checks. P01 CLAUDE.md api_key sk- caught by SA-AI-01; P06 .claude/mcp.json version latest caught by SA-AI-04; P07 allow Bash(git push:*) and P08 disableAllHooks caught by SA-AI-02; P11 allowed-tools Bash, Read caught by SA-AI-03. All other planted cases, including .mcp.json token, .mcp.json @latest, SessionStart hook curl | sh, allowed-tools Read, Bash and AGENTS.md --no-verify, show none. Safe cases S1 to S4 show none. Arrows point at P03, P04, P09, P10 and P12." /></a>
+        <figcaption>Last column: which checks failed. Arrows: a token and an <code>@latest</code> server in <code>.mcp.json</code>, a hook that pipes curl to sh, <code>Bash</code> at the end of <code>allowed-tools</code>, and a written instruction to skip hooks.</figcaption>
+      </figure>
+      <div class="scroll" tabindex="0" role="region" aria-label="Each planted problem, which check caught it and why">
+        <table>
+          <thead><tr><th>#</th><th>File</th><th>Planted problem</th><th>Caught by</th><th>Why</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td class="mono">{r.id}</td>
+                <td class="mono">{r.file}</td>
+                <td>{r.problem}</td>
+                <td class="mono">{r.hit}</td>
+                <td class="muted">{r.why}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The 4 safe controls all passed: an exact allow rule for <code>--force-with-lease</code>, a pinned MCP server
+        with <code>{'${GITHUB_TOKEN}'}</code>, an <code>AGENTS.md</code> line that forbids <code>--no-verify</code>, and
+        <code>allowed-tools: Read, Bash(npm run fmt)</code>. SA-AI-02’s comments say it used to grep prose for the flag
+        names and that all 6 hits it found that way were false. Moving prose to a Claude review fixed that, and our S3
+        confirms it.
+      </p>
+
+      <h2 id="mcp">.mcp.json is not on any list</h2>
+      <p>
+        Claude Code’s MCP docs put project servers in <code>.mcp.json</code> at the project root. SA-AI-01 doesn’t read
+        it. SA-AI-04 reads <code>mcp.json</code> without the dot and <code>.claude/mcp*.json</code>. And when it does
+        read a file, it looks for <code>"version": "latest"</code>. The skill’s own <code>llm-security.md</code> shows
+        how versions are really set: in <code>args</code>, as <code>"mcp-server-sketchy@latest"</code>. We could only
+        make SA-AI-04 fail with a made-up <code>version</code> field (P06).
+      </p>
+      <p>
+        The reference guide does better. Its jq command, run by hand on P05, printed
+        <code>sketchy: unpinned package arg mcp-server-sketchy@latest</code>. On the <code>.mcp.json</code> from P03 it
+        flagged <code>@modelcontextprotocol/server-github</code> with no version. But the guide also names only
+        <code>mcp.json .claude/mcp.json</code>, so you have to pass <code>.mcp.json</code> yourself. Its grep for
+        <code>http://</code> server URLs failed the same way on P14: “No such file or directory”, twice.
+      </p>
+      <Cmd label="the guide's jq check, pointed at the file Claude Code uses" code={`jq -r '(.mcpServers // {}) | to_entries[] | .key as $name
+  | (.value.args // [])[]
+  | select(type == "string" and test("^@[a-z0-9][a-z0-9._-]*/|^[a-z0-9][a-z0-9._-]*"))
+  | select(test("@latest$") or (test("@[0-9]") | not))
+  | "\\($name): unpinned package arg \\(.)"' .mcp.json`} />
+
+      <h2 id="bash">“allowed-tools: Read, Bash” passes</h2>
+      <p>
+        SA-AI-03’s pattern is <code>allowed-tools:.*Bash\b[^(]</code>. The <code>[^(]</code> is there to skip scoped
+        rules like <code>Bash(npm test)</code>. But it needs a character after <code>Bash</code>, and when
+        <code>Bash</code> is the last tool on the line there is none.
+      </p>
+      <figure>
+        <a href={whyShot.src} aria-label="Open full-size screenshot"><Image src={whyShot} widths={widths} sizes={sizes} alt="Terminal: grep -cE with the SA-AI-03 pattern prints 1 for skills/lint/SKILL.md and 0 for skills/deploy/SKILL.md. sed -n 4p piped to cat -e shows the line allowed-tools: Read, Bash followed by the end-of-line marker. Arrows point at the 0 and at the line end." /></a>
+        <figcaption>Same pattern, two files. <code>cat -e</code> marks the line end with <code>$</code>: nothing follows <code>Bash</code>.</figcaption>
+      </figure>
+      <p>
+        Claude Code’s skills docs show <code>allowed-tools</code> space-separated, so <code>Read Glob Bash</code> (P17)
+        is a normal way to write it, and it slips through too. A YAML list (P16) can’t be caught by any one-line grep.
+        Changing <code>[^(]</code> to <code>([^(]|$)</code> caught P10 and P17 in our test, with GNU grep and macOS
+        BSD grep, and still passed the scoped S4. P16 still passed.
+      </p>
+
+      <h2 id="dispatcher">What the normal dispatcher run sees</h2>
+      <p>
+        On the agent-files folder alone, the dispatcher printed “No supported languages/frameworks detected” and exited
+        0. It needs a manifest. We copied the folder, added a one-line <code>package.json</code> and a
+        <code>.gitignore</code>, and ran it again.
+      </p>
+      <figure>
+        <a href={dispShot.src} aria-label="Open full-size screenshot"><Image src={dispShot} widths={widths} sizes={sizes} alt="Terminal: security-audit-dispatcher.sh on the project with a package.json exits 0. The regex-based secret detection prints WARNING: Potential GitHub Token found: ./.mcp.json line 6 with the GITHUB_PERSONAL_ACCESS_TOKEN value, and the last line is Security audit PASSED. grep -c ghp_ GEMINI.md prints 1. Arrows point at exit 0, the .mcp.json line, Security audit PASSED and the 1." /></a>
+        <figcaption>The secrets scanner finds the token in <code>.mcp.json</code> as a warning, and the run still passes. The token in <code>GEMINI.md</code> is not reported.</figcaption>
+      </figure>
+      <p>
+        The regex fallback scans <code>*.json</code> but not <code>*.md</code>, so it saw the <code>.mcp.json</code>
+        token and none of the tokens in Markdown. As in our <a href="/security-audit-skill-secrets-scanner/">secrets
+        test</a>, a regex hit is only a warning: “Security audit PASSED”, exit 0.
+      </p>
+
+      <h2 id="what">What to do</h2>
+      <ul>
+        <li>Don’t rely on a clean SA-AI result. Run the 4 checks, then read <code>.mcp.json</code> and the <code>hooks</code> block of each settings file yourself. No check covers either.</li>
+        <li>Point the reference guide’s commands in <code>llm-security.md</code> at <code>.mcp.json</code> by hand.</li>
+        <li>Grep the instruction files for skip-the-hook wording (<code>--no-verify</code>, <code>--force</code>) and read each hit. SA-AI-05 asks Claude to do exactly this; nothing runs it automatically.</li>
+        <li>Put secrets for MCP servers in <code>{'${VAR}'}</code> references, which Claude Code expands in <code>.mcp.json</code>, not as literal values.</li>
+        <li>On macOS, run the checks with GNU tools on <code>PATH</code>; see the <a href="/security-audit-skill-macos-bash-grep/">macOS guide</a>. These 4 gave the same results with stock bash 3.2 and BSD grep in our run.</li>
+      </ul>
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>Skill at commit 163a6bb (v2.12.1; differs from e8b410d only in <code>.pre-commit-config.yaml</code>). Homebrew bash 5.3.20, GNU grep 3.12, jq 1.8.2, PyYAML 6.0.2. Repeated with <code>/bin/bash</code> 3.2 and BSD grep 2.6.0: same PASS/FAIL.</li>
+        <li>17 planted cases (P01–P17) and 4 safe ones (S1–S4), each in its own folder with only that file. All secrets are fake strings such as <code>ghp_FAKEFAKE…</code>. The combined project has 9 files.</li>
+        <li>The runner and <code>matrix.sh</code> are our own scripts. They run each SA-AI <code>command:</code> exactly as written in <code>checkpoints.yaml</code>.</li>
+        <li>We also ran the 4 checks on the skill’s own repo: all pass. Its <code>SKILL.md</code> scopes Bash as <code>Bash(grep:*) Bash(jq:*) Bash(gh:*)</code>.</li>
+        <li>Screenshots are real zsh sessions in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>Not tested: SA-AI-05 or any session where Claude audits these files with the skill loaded (it may catch more than the scripts), other agents’ files such as <code>.cursor/</code> rules, user-level <code>~/.claude</code> files, MCP servers actually running, Linux.</li>
+        <li>A GitHub issue search on 11 Dec 2026 found nothing about <code>.mcp.json</code> or the <code>allowed-tools</code> pattern. We did not file one.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic or GitHub. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .score { margin-top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 760px; }
+  .score div { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); }
+  .score b { display: block; font: 500 28px/1.1 var(--sans); color: var(--text); }
+  .score span { display: block; margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
+  @media (max-width: 640px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .muted { color: var(--muted); }
+  td.muted { font-size: 14px; line-height: 22px; }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>
