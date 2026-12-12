@@ -105,6 +105,10 @@ const jsonLd = {
         “No interpreter found for Python &gt;=3.11” in offline mode, exit 0 and no warning. Check both:
       </p>
       <Cmd code={'uv --version\nuv python find --offline ">=3.11"'} />
+      <p>
+        When it does run, it matches 28 patterns. <a href="/security-audit-skill-pretooluse-hook/">We tested every
+        hook warning</a>, including commands that slip past it.
+      </p>
 
       <h2 id="skills-dir">Clone into ~/.claude/skills</h2>
       <p>The README says this needs Claude Code 2.1.157 or later.</p>

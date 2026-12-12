@@ -348,7 +348,7 @@ bash scripts/security-audit-dispatcher.sh /path/to/project`} />
             <li><code>chmod 777 /var/www/uploads</code> <span class="lvl lvl-warning">medium</span> world-writable permissions</li>
             <li><code>ls -la</code> no output, exit 0</li>
           </ul>
-          <p class="small">The repo’s own pattern tests, <code>uv run scripts/test_risky_patterns.py</code>, passed 46 of 46 on 29 Nov. <a href="/install-security-audit-skill-claude-code/#uv">Check that uv works</a>, or the hook stays silent.</p>
+          <p class="small">The repo’s own pattern tests, <code>uv run scripts/test_risky_patterns.py</code>, passed 46 of 46 on 29 Nov. <a href="/install-security-audit-skill-claude-code/#uv">Check that uv works</a>, or the hook stays silent. <a href="/security-audit-skill-pretooluse-hook/">All 28 hook rules tested on 12 Dec</a>: small rewrites like <code>git push origin main --force</code> get no warning.</p>
         </div>
       </div>
     </section>
