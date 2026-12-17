@@ -184,6 +184,7 @@ const jsonLd = {
         <li>Neither replaces reading the code. A third of the bugs got past both.</li>
         <li>This app has no Python. <a href="/security-audit-skill-python-scanner/">The Python scanner, tested against Bandit</a>, is a separate test.</li>
         <li>The Node checks here ran because the app sits in <code>src/</code>. <a href="/security-audit-skill-javascript-scanner/">The JavaScript and Node.js scanner test</a> shows five project layouts where they miss the same <code>exec()</code> bug.</li>
+        <li>This app has no Go either. <a href="/security-audit-skill-go-scanner/">The Go scanner, tested against gosec and govulncheck</a>, found 12 of 41 planted bugs.</li>
       </ul>
 
       <h2 id="run">The commands</h2>

@@ -1,0 +1,330 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import scoreShot from '../assets/shots/go-scanner/go-score.png';
+import missedShot from '../assets/shots/go-scanner/go-missed.png';
+import safeShot from '../assets/shots/go-scanner/go-safe.png';
+import vulnShot from '../assets/shots/go-scanner/go-vuln.png';
+import layoutsShot from '../assets/shots/go-scanner/go-layouts.png';
+import bsdShot from '../assets/shots/go-scanner/go-bsd.png';
+
+const title = 'security-audit skill Go scanner (go.sh): 41 planted bugs, vs gosec and govulncheck';
+const description =
+  'We ran the security-audit skill’s go.sh on 41 planted Go bugs and 12 safe lines on 17 Dec 2026. It found 12 and flagged 9 safe lines; gosec 2.30.0 found 36. A reachable known vulnerability is only a warning, so the audit still PASSED.';
+const testedOn = '17 Dec 2026';
+
+// s = go.sh, g = gosec. 'y' found, 'n' missed, 'fp' flagged a safe line, '-' quiet
+type Row = { id: string; bug: string; s: string; how: string; g: string; rule: string };
+const groups: { name: string; rows: Row[] }[] = [
+  { name: 'Textbook form, one per check', rows: [
+    { id: 'G01', bug: 'import "text/template", then t.Execute(w, r.URL.Query().Get("name"))', s: 'y', how: 'error: text/template import', g: 'y', rule: 'G708' },
+    { id: 'G02', bug: 'q := fmt.Sprintf("SELECT … \'%s\'", r.URL.Query().Get("n")); db.Query(q)', s: 'y', how: 'error: SQL', g: 'y', rule: 'G201, G701' },
+    { id: 'G03', bug: 'exec.Command("sh", "-c", "ping -c1 "+r.URL.Query().Get("host"))', s: 'y', how: 'error: shell invocation', g: 'y', rule: 'G204, G702' },
+    { id: 'G04', bug: '&tls.Config{InsecureSkipVerify: true}', s: 'y', how: 'error: TLS verification', g: 'y', rule: 'G402' },
+    { id: 'G05', bug: 'import "math/rand" for a session token', s: 'y', how: 'warning: math/rand', g: 'y', rule: 'G404' },
+    { id: 'G06', bug: 'var password = "Sup3rS3cretPass!"', s: 'y', how: 'error: hardcoded credentials', g: 'n', rule: '' },
+    { id: 'G07', bug: 'http.Get(r.URL.Query().Get("url"))', s: 'y', how: 'error: SSRF', g: 'y', rule: 'G704' },
+    { id: 'G08', bug: 'os.ReadFile(filepath.Join("/srv/files", r.URL.Query().Get("f")))', s: 'y', how: 'warning: path traversal', g: 'y', rule: 'G703' },
+    { id: 'G09', bug: '&tls.Config{MinVersion: tls.VersionTLS10}', s: 'y', how: 'error: weak TLS version', g: 'y', rule: 'G402' },
+    { id: 'G10', bug: '*(*string)(unsafe.Pointer(&b))', s: 'y', how: 'warning: unsafe', g: 'y', rule: 'G103' },
+  ]},
+  { name: 'Same bugs, written another common way', rows: [
+    { id: 'G11', bug: 'db.Query("SELECT * FROM users WHERE id = " + r.URL.Query().Get("id"))', s: 'n', how: '', g: 'y', rule: 'G202, G701' },
+    { id: 'G12', bug: 'fmt.Sprintf("select * from users where name = \'%s\'", …), lower case', s: 'n', how: '', g: 'y', rule: 'G201, G701' },
+    { id: 'G13', bug: 'fmt.Sprintf( on one line, "SELECT …" on the next', s: 'n', how: '', g: 'y', rule: 'G201, G701' },
+    { id: 'G14', bug: 'exec.Command("/bin/sh", "-c", "ping -c1 "+…)', s: 'n', how: '', g: 'y', rule: 'G204, G702' },
+    { id: 'G15', bug: 'exec.Command(r.URL.Query().Get("tool"), "--version")', s: 'n', how: '', g: 'y', rule: 'G204, G702' },
+    { id: 'G16', bug: 'password := "Sup3rS3cretPass!"', s: 'n', how: '', g: 'n', rule: '' },
+    { id: 'G17', bug: 'Config{DBUser: "app", DBPassword: "Sup3rS3cretPass!"}', s: 'n', how: '', g: 'n', rule: '' },
+    { id: 'G18', bug: 'target := r.URL.Query().Get("url"); http.Get(target)', s: 'n', how: '', g: 'y', rule: 'G107, G704' },
+    { id: 'G19', bug: 'http.NewRequest("GET", r.FormValue("webhook"), nil), then client.Do', s: 'n', how: '', g: 'y', rule: 'G704' },
+    { id: 'G20', bug: 'name := r.URL.Query().Get("f"); os.ReadFile(filepath.Join("/srv/files", name))', s: 'n', how: '', g: 'y', rule: 'G304, G703' },
+    { id: 'G21', bug: 'os.Open("/srv/files/" + r.URL.Query().Get("f"))', s: 'n', how: '', g: 'y', rule: 'G703' },
+    { id: 'G22', bug: 'cfg.InsecureSkipVerify = true', s: 'n', how: '', g: 'y', rule: 'G402' },
+    { id: 'G23', bug: '&tls.Config{MaxVersion: tls.VersionTLS11}', s: 'y', how: 'error: weak TLS version', g: 'y', rule: 'G402' },
+    { id: 'G24', bug: 'import "math/rand/v2" for a token', s: 'n', how: '', g: 'y', rule: 'G404' },
+    { id: 'G25', bug: 'template.HTML(r.URL.Query().Get("bio")) in html/template', s: 'n', how: '', g: 'y', rule: 'G203' },
+    { id: 'G41', bug: 'func Find(name string) { db.Query(fmt.Sprintf("SELECT … \'%s\'", name)) }', s: 'y', how: 'error: SQL', g: 'n', rule: '' },
+  ]},
+  { name: 'Bugs with no check in go.sh', rows: [
+    { id: 'G26', bug: 'md5.Sum([]byte(pw)) for a password', s: 'n', how: '', g: 'y', rule: 'G401, G501' },
+    { id: 'G27', bug: 'http.ListenAndServe(":8080", nil), no timeouts', s: 'n', how: '', g: 'y', rule: 'G114' },
+    { id: 'G28', bug: 'os.WriteFile("/tmp/app.conf", …, 0666)', s: 'n', how: '', g: 'y', rule: 'G303, G306' },
+    { id: 'G29', bug: 'filepath.Join("/srv/out", f.Name) while unzipping (zip slip)', s: 'n', how: '', g: 'y', rule: 'G304, G305' },
+    { id: 'G30', bug: 'io.Copy from gzip.NewReader(r.Body), no size limit', s: 'n', how: '', g: 'y', rule: 'G110' },
+    { id: 'G31', bug: 'int32(n) after strconv.Atoi of a query value', s: 'n', how: '', g: 'y', rule: 'G109, G115' },
+    { id: 'G32', bug: 'http.Redirect(w, r, r.URL.Query().Get("next"), 302)', s: 'n', how: '', g: 'y', rule: 'G710' },
+    { id: 'G33', bug: 'http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc"})', s: 'n', how: '', g: 'y', rule: 'G124' },
+    { id: 'G34', bug: 'des.NewCipher(…)', s: 'n', how: '', g: 'y', rule: 'G405, G502' },
+    { id: 'G35', bug: 'rsa.GenerateKey(rand.Reader, 1024)', s: 'n', how: '', g: 'y', rule: 'G403' },
+    { id: 'G36', bug: 'import _ "net/http/pprof" on the default mux', s: 'n', how: '', g: 'y', rule: 'G108' },
+    { id: 'G37', bug: 'net.Listen("tcp", "0.0.0.0:9000")', s: 'n', how: '', g: 'y', rule: 'G102' },
+    { id: 'G38', bug: 'Access-Control-Allow-Origin set to the request’s Origin, with credentials', s: 'n', how: '', g: 'n', rule: '' },
+    { id: 'G39', bug: 'os.MkdirAll("/srv/uploads", 0777)', s: 'n', how: '', g: 'y', rule: 'G301' },
+    { id: 'G40', bug: 'slog.Info("login failed for " + r.FormValue("user"))', s: 'n', how: '', g: 'y', rule: 'G706' },
+  ]},
+  { name: 'Safe lines (should stay quiet)', rows: [
+    { id: 'S01', bug: 'fmt.Sprintf("DELETE request from %s", r.RemoteAddr), a log message', s: 'fp', how: 'error: SQL', g: '-', rule: '' },
+    { id: 'S02', bug: 'db.Query("SELECT * FROM users WHERE id = $1", id)', s: '-', how: '', g: '-', rule: '' },
+    { id: 'S03', bug: 'fmt.Sprintf("SELECT id FROM users WHERE id IN (%s)", "$1,$2,…")', s: 'fp', how: 'error: SQL', g: '-', rule: '' },
+    { id: 'S04', bug: 'text/template for a plain-text email', s: 'fp', how: 'error: text/template import', g: '-', rule: '' },
+    { id: 'S05', bug: 'exec.Command("sh", "-c", "git rev-parse HEAD | cut -c1-7"), a fixed string', s: 'fp', how: 'error: shell invocation', g: '-', rule: '' },
+    { id: 'S06', bug: 'exec.Command("git", "log", "--oneline", "--", r.URL.Query().Get("path"))', s: '-', how: '', g: 'fp', rule: 'G204, G702' },
+    { id: 'S07', bug: 'math/rand for retry jitter', s: 'fp', how: 'warning: math/rand', g: 'fp', rule: 'G404' },
+    { id: 'S08', bug: 'var apiKey = "YOUR_API_KEY_HERE"', s: 'fp', how: 'error: hardcoded credentials', g: 'fp', rule: 'G101' },
+    { id: 'S09', bug: 'http.Get(srv.URL) against an httptest server', s: 'fp', how: 'error: SSRF', g: '-', rule: '' },
+    { id: 'S10', bug: 'filepath.Join("/srv/files", path.Clean("/"+r.URL.Path))', s: 'fp', how: 'warning: path traversal', g: 'fp', rule: 'G703' },
+    { id: 'S11', bug: 'A comment: // We used to allow tls.VersionTLS10 here', s: 'fp', how: 'error: weak TLS version', g: '-', rule: '' },
+    { id: 'S12', bug: 'crypto/rand.Read(b) for a token', s: '-', how: '', g: '-', rule: '' },
+  ]},
+];
+const mark: Record<string, string> = { y: 'Found', n: 'Missed', fp: 'Flagged', '-': 'Quiet' };
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-17',
+  url: `${SITE.url}/security-audit-skill-go-scanner/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · macOS 26.6.2, GNU grep 3.12, bash 5.3 · skill v2.12.2, commit a8b7c51 · Go 1.27.5, gosec 2.30.0, govulncheck 1.11.0</p>
+      <h1>The security-audit skill’s Go scanner, on 41 planted bugs</h1>
+      <p class="lede">
+        When a project has a <code>go.mod</code>, the skill’s dispatcher runs <code>go.sh</code>: ten grep
+        patterns, a logging count and an optional <code>govulncheck</code> call. We ran it on 41 planted Go bugs
+        and 12 safe lines, then ran gosec on the same files. <code>go.sh</code> found 12 and flagged 9 of the safe
+        lines. gosec found 36. A dependency bug that govulncheck traced to a real call in our code came back as a
+        warning, and the audit printed PASSED.
+      </p>
+
+      <div class="score">
+        <div><b>12 / 41</b><span>go.sh, 3.7 s for all 53 projects</span></div>
+        <div><b>36 / 41</b><span>gosec 2.30.0, default rules, 6.6 s</span></div>
+        <div><b>9 / 12</b><span>safe lines flagged by go.sh (gosec: 4)</span></div>
+        <div><b>exit 0</b><span>with a reachable known vulnerability in go.sum</span></div>
+      </div>
+
+      <h2 id="checks">What go.sh checks</h2>
+      <p>We read <code>scripts/scanners/go.sh</code> (238 lines) at commit a8b7c51. Every check is one <code>grep -rnP</code> over <code>*.go</code> files, skipping <code>vendor/</code> and <code>.git</code>:</p>
+      <ul>
+        <li><strong>Errors:</strong> a <code>"text/template"</code> import, SQL keywords after <code>Sprintf</code> or after <code>" +</code>, <code>exec.Command("sh"|"bash"|"cmd"|"powershell"</code>, <code>InsecureSkipVerify: true</code>, <code>password|secret|apiKey|token</code> assigned a quoted string of 8+ characters, <code>http.Get|Post|Head</code> with <code>r.</code>, <code>req.</code>, <code>request.</code> or <code>URL</code> on the same line, and <code>VersionTLS10</code> or <code>VersionTLS11</code>.</li>
+        <li><strong>Warnings:</strong> <code>unsafe.Pointer</code> and friends, a <code>"math/rand"</code> import, <code>filepath.Join</code> with request input on the same line, only <code>log.Print*</code> calls and no <code>slog</code>, and vulnerable dependencies.</li>
+        <li><strong>Dependencies:</strong> only if <code>go.sum</code> exists and <code>govulncheck</code> is on <code>PATH</code>. A project with no dependencies has no <code>go.sum</code>, so the standard library is never checked either.</li>
+      </ul>
+      <p>Errors make the script exit 1 and the dispatcher print FAILED. Warnings alone never do.</p>
+
+      <h2 id="results">Every planted bug, and who found it</h2>
+      <p>
+        Each case is its own one-file module (<code>go.mod</code> + <code>main.go</code>), and every one compiles
+        with <code>go build</code>. “Found” means the tool reported the line we marked. We left out gosec’s G104
+        (“errors unhandled”): it fired in 29 of the 53 projects and is not about the planted bug.
+      </p>
+      <figure>
+        <a href={scoreShot.src} aria-label="Open full-size screenshot"><Image src={scoreShot} widths={widths} sizes={sizes} loading="eager" alt="Terminal: summary.py prints a table. textbook 10 cases, go.sh 10, gosec 9. variant 16, go.sh 2, gosec 13. uncovered 15, go.sh 0, gosec 14. all 41 bugs: go.sh 12, gosec 36, both 10, either 38. safe 12: go.sh flagged 9, gosec 4. neither: G16 G17 G38. go.sh only: G06 G41. Arrows point at the variant, all-bugs and safe rows." /></a>
+        <figcaption>Our scoring script over 53 one-case projects. Arrows: rewritten bugs, the total, and safe lines flagged.</figcaption>
+      </figure>
+      <div class="scroll" tabindex="0" role="region" aria-label="Each planted Go bug and safe line, and whether go.sh and gosec reported it">
+        <table>
+          <thead><tr><th>#</th><th>Line</th><th>go.sh</th><th>gosec</th></tr></thead>
+          <tbody>
+            {groups.map((grp) => (
+              <>
+                <tr class="group"><td colspan="4">{grp.name}</td></tr>
+                {grp.rows.map((r) => (
+                  <tr>
+                    <td class="mono">{r.id}</td>
+                    <td><span class="mono">{r.bug}</span></td>
+                    <td class={r.s === '-' ? 'n' : r.s}>{mark[r.s]}{r.how && <span class="muted sub">{r.how}</span>}</td>
+                    <td class={r.g === '-' ? 'n' : r.g}>{mark[r.g]}{r.rule && <span class="muted sub">{r.rule}</span>}</td>
+                  </tr>
+                ))}
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>Textbook form: 10 of 10.</strong> Written the way the patterns expect, every check fires.</li>
+        <li><strong>Rewritten: 2 of 16.</strong> G23 matched because <code>VersionTLS11</code> is in the pattern, whatever field it sits in. G41 is the same Sprintf as G02, inlined.</li>
+        <li><strong>No check at all: 0 of 15.</strong> Weak hashes and ciphers, small RSA keys, file modes, zip slip, decompression bombs, integer overflow, open redirects, cookie flags, pprof, server timeouts and CORS have no pattern.</li>
+      </ul>
+
+      <h2 id="misses">Why ordinary Go slips past</h2>
+      <figure>
+        <a href={missedShot.src} aria-label="Open full-size screenshot"><Image src={missedShot} widths={widths} sizes={sizes} alt="Terminal: grep prints three planted lines: db.Query with SELECT concatenated with r.URL.Query, exec.Command with /bin/sh -c, and password := Sup3rS3cretPass!. A loop runs go.sh on G11, G14 and G16; each prints Errors: 0 Warnings: 0. Arrows point at the three result lines." /></a>
+        <figcaption>Three plain bugs, zero errors and zero warnings each.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>SQL by <code>+</code> (G11).</strong> The pattern is <code>(Sprintf|"\s*\+).*(SELECT|INSERT|UPDATE|DELETE)</code>. The <code>" +</code> has to come <em>before</em> the keyword. In <code>"SELECT … id = " + id</code> it comes after, so the most common concatenation does not match. The pattern is also case-sensitive (G12) and one line long (G13).</li>
+        <li><strong><code>/bin/sh</code> (G14).</strong> The shell check wants exactly <code>"sh"</code>, <code>"bash"</code>, <code>"cmd"</code> or <code>"powershell"</code>. A full path, or a program name taken from the request (G15), is not reported.</li>
+        <li><strong><code>:=</code> (G16).</strong> The secrets pattern is <code>(password|secret|apiKey|token)\s*[:=]\s*"</code>. <code>[:=]</code> takes one character, so the <code>=</code> of <code>:=</code> stands where the quote should be. Go’s short variable declaration never matches. Neither does <code>DBPassword:</code> (G17), because the match is case-sensitive.</li>
+        <li><strong>A variable in between (G18, G20).</strong> The SSRF and path checks need <code>r.</code> or <code>req.</code> on the same line as the call. Move the value into <code>target</code> or <code>name</code> first and the line is clean.</li>
+        <li><strong>Assignment instead of a literal (G22).</strong> <code>cfg.InsecureSkipVerify = true</code> has <code>=</code>, not <code>:</code>.</li>
+        <li><strong><code>math/rand/v2</code> (G24).</strong> The check greps for <code>"math/rand"</code> with both quotes. The v2 import path, in the standard library since Go 1.22, has <code>/v2</code> before the closing quote.</li>
+      </ul>
+
+      <h2 id="false-alarms">Safe code, reported as errors</h2>
+      <figure>
+        <a href={safeShot.src} aria-label="Open full-size screenshot"><Image src={safeShot} widths={widths} sizes={sizes} alt="Terminal: go.sh on S01 reports ERROR SQL string concatenation found for fmt.Sprintf DELETE request from %s; on S09 ERROR HTTP request with user-controlled URL for http.Get(srv.URL); on S11 ERROR Weak TLS version configured for a comment mentioning tls.VersionTLS10. Arrows point at the three flagged lines." /></a>
+        <figcaption>A log message, a test request and a comment. All three are errors, so each project FAILED.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>The word DELETE</strong> after <code>Sprintf</code> is enough (S01). So is the common, safe <code>IN ($1,$2,…)</code> placeholder build (S03).</li>
+        <li><strong><code>URL</code></strong> is one of the “user input” markers, so <code>http.Get(srv.URL)</code> in a test is SSRF (S09).</li>
+        <li><strong>Comments are code.</strong> A comment naming <code>tls.VersionTLS10</code> is a weak-TLS error (S11).</li>
+        <li><strong>Any <code>text/template</code> import</strong> is an error, even for a plain-text email (S04). <strong>Any <code>exec.Command("sh", "-c"</code></strong> is an error, even with a fixed string (S05).</li>
+        <li><strong>Test files are scanned.</strong> An <code>httptest.NewTLSServer</code> test with <code>InsecureSkipVerify: true</code> in <code>main_test.go</code> failed the audit. gosec skips <code>_test.go</code> unless you pass <code>-tests</code>.</li>
+      </ul>
+      <p>Three safe lines stayed quiet: a parameterised query, <code>exec.Command("git", …)</code> with an argument list, and <code>crypto/rand</code>. There is no ignore comment or allowlist.</p>
+
+      <h2 id="gosec">The same files through gosec</h2>
+      <ul>
+        <li><strong>36 of 41, 4 of 12 safe lines flagged.</strong> gosec 2.30.0 now has taint rules (G701 to G710) on top of the older pattern rules. They followed values through variables (G18, G20), <code>http.NewRequest</code> (G19) and <code>os.Open</code> (G21).</li>
+        <li><strong>It missed G41.</strong> <code>db.Query(fmt.Sprintf(…, name))</code> with <code>name</code> a function parameter got only G104. The same Sprintf assigned to <code>q</code> first was flagged G201. <code>go.sh</code> caught both.</li>
+        <li><strong>It missed all three hard-coded passwords</strong> (G06, G16, G17), yet flagged <code>apiKey = "YOUR_API_KEY_HERE"</code> as G101.</li>
+        <li><strong>Its false alarms</strong> were <code>math/rand</code> for jitter, the placeholder key, <code>path.Clean</code> before <code>filepath.Join</code>, and <code>git log -- &lt;path&gt;</code>.</li>
+        <li><strong>Neither found G38</strong>, a CORS header that copies the request’s <code>Origin</code> next to <code>Allow-Credentials: true</code>.</li>
+      </ul>
+      <p>On this bench, gosec covers almost everything <code>go.sh</code> does and much more. The two found 38 of 41 together.</p>
+
+      <h2 id="govulncheck">govulncheck: a found vulnerability still passes</h2>
+      <p>
+        We pinned <code>golang.org/x/text</code> to v0.3.5 and called <code>language.ParseAcceptLanguage</code> from
+        an HTTP handler. govulncheck 1.11.0 traced two advisories to that call. We also made a copy whose
+        <code>go.mod</code> says <code>go 1.28</code>, one release ahead of the Go we had installed.
+      </p>
+      <figure>
+        <a href={vulnShot.src} aria-label="Open full-size screenshot"><Image src={vulnShot} widths={widths} sizes={sizes} alt="Terminal: the dispatcher on vuln/V4 prints WARNING Vulnerable dependencies found, GO-2022-1059 and GO-2021-0113 fixed in golang.org/x/text v0.3.8 and v0.3.7, each with a trace main.go:11:45 example.h calls language.ParseAcceptLanguage, then Security audit PASSED and exit 0. On vuln/V2 it prints ERROR govulncheck could not check the dependencies (exit 1), go.mod requires go >= 1.28 (running go 1.27.5; GOTOOLCHAIN=local), Security audit FAILED and exit 1." /></a>
+        <figcaption>Top: two reachable advisories, PASSED. Bottom: no check possible, FAILED.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Reachable vulnerability: warning, exit 0.</strong> <code>go.sh</code> treats govulncheck’s exit 3 as a warning, so a CI job built on the dispatcher stays green.</li>
+        <li><strong>Could not check: error, exit 1.</strong> <code>go.sh</code> sets <code>GOTOOLCHAIN=local</code> so the project cannot make Go download another toolchain. A newer <code>go</code> line in <code>go.mod</code> is therefore a hard failure. That part is a deliberate safety choice, and the comment in the script says so.</li>
+        <li><strong>Known but not called: “OK”.</strong> With the same v0.3.5 module but no call into the vulnerable code, govulncheck exits 0 and says it found 4 advisories in packages or modules we require. <code>go.sh</code> prints “OK: No known vulnerable dependencies”.</li>
+        <li><strong>govulncheck not installed:</strong> one INFO line with the install command, exit 0.</li>
+      </ul>
+
+      <h2 id="layouts">Where the dispatcher does not see Go</h2>
+      <figure>
+        <a href={layoutsShot.src} aria-label="Open full-size screenshot"><Image src={layoutsShot} widths={widths} sizes={sizes} alt="Terminal: cat layouts/L2/go.work shows go 1.27 and use ./services/api. The dispatcher on L2 prints No supported languages/frameworks detected and exit 0. go.sh on L1 prints ERROR SQL string concatenation found, then the same store.go line 11 twice, once as layouts/L1/./internal/store/store.go and once as layouts/L1/internal/store/store.go. Arrows point at the no-detection line, exit 0 and both duplicate lines." /></a>
+        <figcaption>A Go workspace is not detected at all. In a standard layout, every finding under <code>internal/</code> prints twice.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Only a root <code>go.mod</code> counts.</strong> A <code>go.work</code> workspace with modules in <code>services/</code> gave “No supported languages/frameworks detected” and exit 0. A repo with <code>package.json</code> in the root and Go in <code>backend/</code> ran only the JavaScript and secrets scanners, and PASSED with a SQL bug in <code>backend/store.go</code>.</li>
+        <li><strong>Everything under <code>cmd/</code>, <code>pkg/</code>, <code>internal/</code> and <code>api/</code> is scanned twice.</strong> The folder list is <code>. cmd pkg internal api</code>, and <code>.</code> already includes the others. Findings print twice and use up the 5-line limit faster. The logging count doubles too: one <code>log.Println</code> in <code>internal/jobs</code> became “Only unstructured logging found (2 calls)”.</li>
+      </ul>
+
+      <h2 id="macos">On a stock Mac, nothing is found</h2>
+      <figure>
+        <a href={bsdShot.src} aria-label="Open full-size screenshot"><Image src={bsdShot} widths={widths} sizes={sizes} alt="Terminal: with PATH=/usr/bin:/bin, bash is 3.2.57 and grep is BSD grep 2.6.0-FreeBSD. go.sh on G02 prints OK: No SQL string concatenation detected, Errors 0, Warnings 0, exit 0. Arrows point at the grep version, the OK line and exit 0." /></a>
+        <figcaption>The same G02 project that fails with GNU grep. BSD grep has no <code>-P</code>.</figcaption>
+      </figure>
+      <p>
+        Every check uses <code>grep -P</code>, and the script sends grep’s errors to <code>/dev/null</code>. With
+        macOS’s own grep, all 41 bug projects gave Errors 0, Warnings 0 and exit 0. Put GNU grep first on
+        <code>PATH</code>; <a href="/security-audit-skill-macos-bash-grep/">the macOS guide</a> shows how.
+      </p>
+
+      <h2 id="use">How to use it on a Go project</h2>
+      <ul>
+        <li>Check the “Detected languages/frameworks” line says <code>go</code>. With <code>go.work</code> or Go in a subfolder, run <code>go.sh</code> on the module folder yourself.</li>
+        <li>Treat PASSED as “none of these spellings appear”, and FAILED as a list to read.</li>
+        <li>Read the dependency section even when the audit passed. A reachable advisory is only a WARNING.</li>
+        <li>Run gosec as well. It took 6.6 s for all 53 projects here and found three times as many bugs.</li>
+        <li>On a Mac, install GNU grep first, or every check passes silently.</li>
+      </ul>
+
+      <h2 id="run">The commands</h2>
+      <Cmd label="through the dispatcher, with GNU grep and bash 5 on PATH" code={`bash security-audit/scripts/security-audit-dispatcher.sh .`} />
+      <Cmd label="go.sh alone, on one module folder" code={`bash security-audit/scripts/scanners/go.sh services/api`} />
+      <Cmd label="install gosec and govulncheck" code={`go install github.com/securego/gosec/v2/cmd/gosec@latest
+go install golang.org/x/vuln/cmd/govulncheck@latest`} />
+      <Cmd label="gosec, default rules, with test files" code={`gosec -tests ./...`} />
+      <Cmd label="govulncheck the way go.sh runs it" code={`GOTOOLCHAIN=local GOFLAGS="-mod=readonly -buildvcs=false" govulncheck ./...`} />
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>We wrote the 53 cases for this test: 10 textbook bugs, 16 rewrites, 15 bugs with no check and 12 safe lines. Each is a <code>package main</code> file that builds with Go 1.27.5. None was run as a server.</li>
+        <li>We read <code>go.sh</code> before writing the rewrites and safe lines, so they were chosen to probe the patterns. 12 of 41 is not a neutral benchmark. G41 was added after we saw gosec miss the same call in a layout test.</li>
+        <li>Skill: commit a8b7c51 (SKILL.md says 2.12.2). <code>go.sh</code> and the dispatcher are unchanged since 045a439. Run with Homebrew bash 5.3.20 and GNU grep 3.12 on macOS 26.6.2.</li>
+        <li>gosec v2.30.0 and govulncheck v1.11.0 were built with <code>go install</code>; the vulnerability database was dated 16 Dec 2026. gosec ran with its default rules and <code>-no-fail</code>.</li>
+        <li>Times are wall-clock totals for 53 projects on an Apple silicon Mac, one run each.</li>
+        <li>Screenshots are real zsh sessions in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>Not tested: a real open-source Go project, Linux, <code>vendor/</code> folders, cgo, generics-heavy code, staticcheck, Semgrep or CodeQL on this bench, and asking Claude to audit the code with the skill’s <code>go-security-features.md</code> reference loaded. Claude reading the code would likely find more than the script.</li>
+        <li>We did not file an upstream issue.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic, Google, the Go project, Securego or GitHub. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.y { color: var(--ok); font-weight: 500; }
+  td.n { color: var(--muted); }
+  td.fp { color: var(--bad); font-weight: 500; }
+  tr.group td { padding-top: 24px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
+  .score { margin-top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 760px; }
+  .score div { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); }
+  .score b { display: block; font: 500 28px/1.1 var(--sans); color: var(--text); }
+  .score span { display: block; margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
+  @media (max-width: 640px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .muted { color: var(--muted); }
+  .sub { display: block; font-size: 12px; line-height: 18px; font-weight: 400; }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>
