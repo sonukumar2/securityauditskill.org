@@ -87,6 +87,8 @@ const jsonLd = {
         The dispatcher picks scanners by files it finds. It has checks for WordPress, Drupal and Joomla, but none for
         TYPO3. A TYPO3 extension has a <code>composer.json</code>, so it gets the generic PHP scanner plus the secrets
         scanner. The PHP scanner reads <code>*.php</code> files under <code>src/</code> and <code>Classes/</code> only.
+        A WordPress site has neither folder, so there the PHP scanner reads nothing;
+        <a href="/security-audit-skill-wordpress-scanner/">our WordPress scanner test</a> shows what the WordPress checks catch instead.
       </p>
       <p>
         In EXT:news that is 133 PHP files in <code>Classes/</code>. The 52 Fluid templates under

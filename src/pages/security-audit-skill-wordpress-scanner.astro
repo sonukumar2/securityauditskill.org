@@ -1,0 +1,340 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cmd from '../components/Cmd.astro';
+import { SITE } from '../site.config';
+import textbookShot from '../assets/shots/wordpress-scanner/wp-textbook.png';
+import scoreShot from '../assets/shots/wordpress-scanner/wp-score.png';
+import missedShot from '../assets/shots/wordpress-scanner/wp-missed.png';
+import safeShot from '../assets/shots/wordpress-scanner/wp-safe.png';
+import layoutsShot from '../assets/shots/wordpress-scanner/wp-layouts.png';
+import bsdShot from '../assets/shots/wordpress-scanner/wp-bsd.png';
+
+const title = 'security-audit skill WordPress scanner (wordpress.sh): 40 planted bugs, vs PHPCS and WPCS';
+const description =
+  'We ran the security-audit skill’s wordpress.sh on 40 planted WordPress plugin bugs and 10 safe lines on 18 Dec 2026. It found 11 and flagged 8 safe lines. PHPCS with WordPress Coding Standards 3.4.1 flagged 31 bug lines. A plugin or theme repo is never scanned.';
+const testedOn = '18 Dec 2026';
+
+// s = wordpress.sh, p = PHPCS WordPress standard.
+// 'y' found, 'g' flagged the line for a generic input rule, 'n' missed, 'fp' flagged a safe line, '-' quiet
+type Row = { id: string; bug: string; s: string; how: string; p: string; rule: string };
+const groups: { name: string; rows: Row[] }[] = [
+  { name: 'Textbook form, one per check', rows: [
+    { id: 'T01', bug: '$wpdb->get_results( "SELECT … WHERE ID = " . $_GET[\'id\'] )', s: 'y', how: 'error: SQL injection', p: 'y', rule: 'PreparedSQL' },
+    { id: 'T02', bug: 'unserialize( $_COOKIE[\'bench_cart\'] )', s: 'y', how: 'error: object injection', p: 'y', rule: 'DiscouragedPHPFunctions' },
+    { id: 'T03', bug: 'echo $_GET[\'q\'];', s: 'y', how: 'warning: unescaped output', p: 'y', rule: 'EscapeOutput' },
+    { id: 'T04', bug: 'REST delete route, permission_callback => \'__return_true\'', s: 'y', how: 'error: REST permission', p: 'n', rule: '' },
+    { id: 'T05', bug: 'register_rest_route( …, array( \'methods\' => \'POST\', \'callback\' => … ) ) on one line, no permission_callback', s: 'y', how: 'error: REST permission', p: 'n', rule: '' },
+    { id: 'T06', bug: 'admin-post handler reads $_POST, no nonce anywhere', s: 'y', how: 'error: nonce count', p: 'y', rule: 'NonceVerification' },
+    { id: 'T07', bug: 'move_uploaded_file( …, $basedir . \'/\' . $_FILES[\'f\'][\'name\'] )', s: 'y', how: 'error: file upload', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'T08', bug: 'wp-config.php: define( \'WP_DEBUG\', true )', s: 'y', how: 'warning: WP_DEBUG', p: 'n', rule: '' },
+    { id: 'T09', bug: 'wp-config.php: salts left as “put your unique phrase here”', s: 'y', how: 'error: default salts', p: 'n', rule: '' },
+    { id: 'T10', bug: 'wp-config.php: $table_prefix = \'wp_\'', s: 'y', how: 'warning: table prefix', p: 'n', rule: '' },
+  ]},
+  { name: 'Same bugs, written another common way', rows: [
+    { id: 'V01', bug: '$sql = "SELECT … \'" . $_GET[\'name\'] . "\'"; $wpdb->get_results( $sql )', s: 'n', how: '', p: 'y', rule: 'PreparedSQL' },
+    { id: 'V02', bug: '$wpdb->prepare( "… post_name = \'$slug\' AND ID > %d", 0 )', s: 'n', how: '', p: 'y', rule: 'PreparedSQL' },
+    { id: 'V03', bug: '$wpdb->query( sprintf( "DELETE … \'%s\'", $_POST[\'key\'] ) )', s: 'n', how: 'project failed on the nonce count, not the SQL', p: 'y', rule: 'PreparedSQL' },
+    { id: 'V04', bug: 'echo \'<input value="\' . $_GET[\'q\'] . \'">\';', s: 'n', how: '', p: 'y', rule: 'EscapeOutput' },
+    { id: 'V05', bug: '<?= $_GET[\'msg\']; ?> in a template', s: 'n', how: '', p: 'y', rule: 'EscapeOutput' },
+    { id: 'V06', bug: 'printf( \'<h1>%s</h1>\', $_GET[\'t\'] )', s: 'n', how: '', p: 'y', rule: 'EscapeOutput' },
+    { id: 'V07', bug: 'print $_GET[\'note\'];', s: 'n', how: '', p: 'y', rule: 'EscapeOutput' },
+    { id: 'V08', bug: 'echo $_GET[\'name\'] . \' \' . esc_html( $label );', s: 'n', how: '', p: 'y', rule: 'EscapeOutput' },
+    { id: 'V09', bug: 'echo get_option( \'bench_banner\' );', s: 'n', how: '', p: 'y', rule: 'EscapeOutput' },
+    { id: 'V10', bug: 'multi-line route, permission_callback => function () { return true; }', s: 'y', how: 'error: REST permission (fires on any multi-line route)', p: 'n', rule: '' },
+    { id: 'V11', bug: 'two admin-post handlers, only the first calls check_admin_referer()', s: 'n', how: '', p: 'y', rule: 'NonceVerification' },
+    { id: 'V12', bug: 'wp_delete_post( (int) $_GET[\'bench_delete\'] ) on admin_init, no nonce', s: 'n', how: '', p: 'y', rule: 'NonceVerification' },
+    { id: 'V13', bug: 'wp_handle_upload( $_FILES[\'f\'], array( \'test_form\' => false, \'test_type\' => false ) )', s: 'n', how: '', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'V14', bug: 'file_put_contents( $basedir . \'/\' . $_FILES[\'f\'][\'name\'], … )', s: 'n', how: '', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'V15', bug: 'unserialize( base64_decode( $_COOKIE[\'bench_state\'] ) )', s: 'n', how: '', p: 'y', rule: 'DiscouragedPHPFunctions' },
+    { id: 'V16', bug: 'wp-config.php: define( \'WP_DEBUG\', 1 )', s: 'n', how: '', p: 'n', rule: '' },
+  ]},
+  { name: 'Bugs with no check in wordpress.sh', rows: [
+    { id: 'U01', bug: 'wp_ajax_ handler with check_ajax_referer() but no current_user_can(), sets default_role', s: 'n', how: '', p: 'g', rule: 'ValidatedSanitizedInput' },
+    { id: 'U02', bug: 'wp_ajax_nopriv_ action that deletes posts', s: 'n', how: '', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'U03', bug: 'if ( is_admin() ) used as an auth check on init', s: 'n', how: '', p: 'g', rule: 'NonceVerification' },
+    { id: 'U04', bug: 'wp_redirect( $_GET[\'go\'] )', s: 'n', how: '', p: 'y', rule: 'SafeRedirect' },
+    { id: 'U05', bug: 'include … \'views/\' . $_GET[\'view\'] . \'.php\'', s: 'n', how: '', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'U06', bug: 'readfile( $basedir . \'/exports/\' . $_GET[\'file\'] )', s: 'n', how: '', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'U07', bug: 'eval( \'return \' . $_POST[\'formula\'] . \';\' )', s: 'n', how: 'project failed on the nonce count, not eval', p: 'y', rule: 'Squiz.PHP.Eval' },
+    { id: 'U08', bug: 'shell_exec( \'convert \' . $_GET[\'img\'] … )', s: 'n', how: '', p: 'y', rule: 'DiscouragedPHPFunctions' },
+    { id: 'U09', bug: 'wp_remote_get( $_GET[\'url\'] )', s: 'n', how: '', p: 'g', rule: 'NonceVerification, ValidatedSanitizedInput' },
+    { id: 'U10', bug: 'update_option( $_POST[\'name\'], $_POST[\'value\'] ) after a nonce check', s: 'n', how: '', p: 'g', rule: 'ValidatedSanitizedInput' },
+    { id: 'U11', bug: '$token = md5( rand() ) for a password reset', s: 'n', how: '', p: 'y', rule: 'AlternativeFunctions.rand' },
+    { id: 'U12', bug: 'extract( $_POST )', s: 'n', how: '', p: 'y', rule: 'DontExtract' },
+    { id: 'U13', bug: 'inc/export.php with no defined( \'ABSPATH\' ) guard', s: 'n', how: '', p: 'n', rule: '' },
+    { id: 'U14', bug: 'define( \'BENCH_STRIPE_SECRET\', \'sk_live_…\' )', s: 'n', how: 'secrets.sh warned; audit PASSED', p: 'n', rule: '' },
+  ]},
+  { name: 'Safe lines (should stay quiet)', rows: [
+    { id: 'S01', bug: '$wpdb->get_results( $wpdb->prepare( "… WHERE ID = %d", $id ) )', s: '-', how: '', p: '-', rule: '' },
+    { id: 'S02', bug: '$wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts}" ), no input', s: 'fp', how: 'error: SQL injection', p: '-', rule: '' },
+    { id: 'S03', bug: '$q = esc_html( … ); echo $q;', s: 'fp', how: 'warning: unescaped output', p: 'fp', rule: 'EscapeOutput' },
+    { id: 'S04', bug: 'multi-line route, permission_callback returns current_user_can( \'manage_options\' )', s: 'fp', how: 'error: REST permission', p: '-', rule: '' },
+    { id: 'S05', bug: 'public read-only GET route with \'__return_true\', as the REST API handbook recommends', s: 'fp', how: 'error: REST permission', p: '-', rule: '' },
+    { id: 'S06', bug: 'settings form: nonce, capability check, 4 sanitized $_POST fields', s: 'fp', how: 'warning: nonce count', p: '-', rule: '' },
+    { id: 'S07', bug: 'unserialize( $row->data, array( \'allowed_classes\' => false ) )', s: 'fp', how: 'error: object injection', p: 'fp', rule: 'DiscouragedPHPFunctions' },
+    { id: 'S08', bug: 'define( \'WP_DEBUG\', false ); // set to true on local copies only.', s: 'fp', how: 'warning: WP_DEBUG', p: '-', rule: '' },
+    { id: 'S09', bug: '// echo $debug_info;', s: 'fp', how: 'warning: unescaped output', p: '-', rule: '' },
+    { id: 'S10', bug: 'echo $name ? esc_html( $name ) : \'\';', s: '-', how: '', p: '-', rule: '' },
+  ]},
+];
+const mark: Record<string, string> = { y: 'Found', g: 'Line flagged', n: 'Missed', fp: 'Flagged', '-': 'Quiet' };
+const widths = [640, 960, 1320, 1750];
+const sizes = '(max-width: 900px) 100vw, 840px';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  datePublished: '2026-12-19',
+  url: `${SITE.url}/security-audit-skill-wordpress-scanner/`,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" slot="head" set:html={JSON.stringify(jsonLd)} />
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="logo" href="/">securityauditskill<span>.org</span></a>
+      <a class="src" href="/install-security-audit-skill-claude-code/">Install guide</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article>
+      <p class="meta">Tested {testedOn} · macOS 26.6.2, GNU grep 3.12, bash 5.3 · skill v2.12.2, commit a8b7c51 · PHP 8.4.6, PHPCS 3.13.6, WPCS 3.4.1</p>
+      <h1>The security-audit skill’s WordPress scanner, on 40 planted bugs</h1>
+      <p class="lede">
+        When a project has <code>wp-config.php</code> or <code>wp-content/</code>, the skill’s dispatcher runs
+        <code>wordpress.sh</code>: seven grep checks for plugins, themes and <code>wp-config.php</code>. We planted
+        40 bugs and 10 safe lines in a test plugin and ran it, then ran PHPCS with the WordPress Coding Standards
+        on the same files. <code>wordpress.sh</code> found 11 and flagged 8 of the safe lines. PHPCS flagged 31 of
+        the bug lines. And a plain plugin or theme repo, the way most authors keep one, is never scanned at all.
+      </p>
+
+      <div class="score">
+        <div><b>11 / 40</b><span>wordpress.sh, 3.8 s for all 50 projects</span></div>
+        <div><b>31 / 40</b><span>bug lines flagged by PHPCS + WPCS 3.4.1 (21 by the matching rule)</span></div>
+        <div><b>8 / 10</b><span>safe lines flagged by wordpress.sh (PHPCS: 2)</span></div>
+        <div><b>exit 0</b><span>for the same 3-bug plugin in 4 of 6 project layouts</span></div>
+      </div>
+
+      <h2 id="checks">What wordpress.sh checks</h2>
+      <p>We read <code>scripts/scanners/wordpress.sh</code> (180 lines) at commit a8b7c51. Each code check is one <code>grep -rnP</code> over <code>*.php</code> files:</p>
+      <ul>
+        <li><strong>SQL injection (error):</strong> <code>$wpdb-&gt;query|get_results|get_row|get_var|get_col(</code> followed directly by a quote.</li>
+        <li><strong>Unescaped output (warning):</strong> <code>echo $</code>, unless the line also contains <code>esc_html</code>, <code>esc_attr</code>, <code>esc_url</code>, <code>wp_kses</code>, <code>absint</code> or <code>intval</code>.</li>
+        <li><strong>REST permissions (error):</strong> any <code>register_rest_route</code> line without <code>permission_callback</code> on the same line, and any <code>permission_callback … __return_true</code>.</li>
+        <li><strong>Nonces (error or warning):</strong> a count, not a match. An error if <code>$_POST[</code> appears and no <code>wp_verify_nonce</code>, <code>check_ajax_referer</code> or <code>check_admin_referer</code> appears anywhere. A warning if <code>$_POST[</code> appears more than three times as often as those calls.</li>
+        <li><strong>Uploads (error):</strong> any <code>move_uploaded_file(</code>.</li>
+        <li><strong>Object injection (error):</strong> <code>unserialize(</code> with a variable as the first argument.</li>
+        <li><strong><code>wp-config.php</code> (root only):</strong> <code>WP_DEBUG.*true</code> and a <code>wp_</code> table prefix (warnings), and the default salt text (error).</li>
+      </ul>
+      <p>
+        <code>checkpoints.yaml</code> lists ten SA-WP checks. Two are not in the script: SA-WP-05 (option and meta
+        updates) and SA-WP-09 (the <code>ABSPATH</code> guard). Errors make the script exit 1 and the dispatcher
+        print FAILED. Warnings alone never do, so an <code>echo $_GET</code> or <code>WP_DEBUG</code> set to true
+        still passes.
+      </p>
+      <figure>
+        <a href={textbookShot.src} aria-label="Open full-size screenshot"><Image src={textbookShot} widths={widths} sizes={sizes} loading="eager" alt="Terminal: wordpress.sh run inside cases/T01 prints Scanning: ./wp-content/plugins . then ERROR: $wpdb queries without $wpdb->prepare() found, and the same bench.php line 14 twice, then exit 1. Arrows point at the two identical lines." /></a>
+        <figcaption>A textbook SQL injection is found, and printed twice. The folder list is <code>wp-content/plugins</code> plus the project root, which already contains it.</figcaption>
+      </figure>
+
+      <h2 id="results">Every planted bug, and who found it</h2>
+      <p>
+        Each case is its own small WordPress tree: a hardened <code>wp-config.php</code> and one plugin file in
+        <code>wp-content/plugins/bench/</code>. With no planted bug, that tree passes the whole dispatcher.
+        “Found” means the tool reported the line we marked. For PHPCS we counted only security sniffs
+        (<code>WordPress.Security</code>, <code>WordPress.DB.PreparedSQL</code>, discouraged and restricted
+        functions, <code>extract</code>, <code>eval</code>, <code>rand</code>). “Line flagged” means PHPCS
+        reported the line, but only with its generic rules: input not sanitized, not unslashed, or read without a
+        nonce check. Those rules fire on almost any line that reads <code>$_GET</code> or <code>$_POST</code>.
+      </p>
+      <figure>
+        <a href={scoreShot.src} aria-label="Open full-size screenshot"><Image src={scoreShot} widths={widths} sizes={sizes} alt="Terminal: summary.py prints a table. textbook 10 cases: wordpress.sh 10, PHPCS line 5, PHPCS right rule 4. variant 16: wordpress.sh 1, PHPCS 14 and 12, either 15. uncovered 14: wordpress.sh 0, PHPCS 12 and 5. all 40 bugs: wordpress.sh 11, PHPCS line 31, right rule 21, both 5, either 37. safe 10: wordpress.sh flagged 8, PHPCS 2. Arrows point at the variant, all-bugs and safe rows." /></a>
+        <figcaption>Our scoring script over 50 one-case projects. Arrows: rewritten bugs, the total, and safe lines flagged.</figcaption>
+      </figure>
+      <div class="scroll" tabindex="0" role="region" aria-label="Each planted WordPress bug and safe line, and whether wordpress.sh and PHPCS reported it">
+        <table>
+          <thead><tr><th>#</th><th>Line</th><th>wordpress.sh</th><th>PHPCS (WordPress)</th></tr></thead>
+          <tbody>
+            {groups.map((grp) => (
+              <>
+                <tr class="group"><td colspan="4">{grp.name}</td></tr>
+                {grp.rows.map((r) => (
+                  <tr>
+                    <td class="mono">{r.id}</td>
+                    <td><span class="mono">{r.bug}</span></td>
+                    <td class={r.s === '-' ? 'n' : r.s}>{mark[r.s]}{r.how && <span class="muted sub">{r.how}</span>}</td>
+                    <td class={r.p === '-' ? 'n' : r.p}>{mark[r.p]}{r.rule && <span class="muted sub">{r.rule}</span>}</td>
+                  </tr>
+                ))}
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>Textbook form: 10 of 10.</strong> Written the way the patterns expect, every check fires.</li>
+        <li><strong>Rewritten: 1 of 16.</strong> The one hit, V10, is the REST check firing on a multi-line route. It fires the same way on the safe route S04.</li>
+        <li><strong>No check at all: 0 of 14.</strong> Missing capability checks, <code>nopriv</code> actions, <code>is_admin()</code> as auth, open redirects, file inclusion, path traversal, <code>eval</code>, shell commands, SSRF, weak tokens, <code>extract()</code> and the <code>ABSPATH</code> guard have no pattern. V03 and U07 failed only because the nonce count saw <code>$_POST</code>.</li>
+      </ul>
+
+      <h2 id="misses">Why ordinary plugin code slips past</h2>
+      <figure>
+        <a href={missedShot.src} aria-label="Open full-size screenshot"><Image src={missedShot} widths={widths} sizes={sizes} alt="Terminal: a loop runs wordpress.sh on V01, V02, V04, V05, V06, V07, V09 and V11; each prints Errors: 0 | Warnings: 0. Then PHPCS with the WordPress standard and only the EscapeOutput sniff on V04 prints bench/bench.php:13:38: error - All output should be run through an escaping function, found $_GET['q']. Arrows point at the V04 and V11 result lines." /></a>
+        <figcaption>Eight rewritten bugs, zero findings each. PHPCS reports V04 with its escaping rule.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>A query in a variable (V01).</strong> The SQL pattern needs a quote right after <code>get_results(</code>. Build the query in <code>$sql</code> first and the call is clean. So is <code>sprintf(</code> inside <code>$wpdb-&gt;query()</code> (V03).</li>
+        <li><strong>Input inside <code>prepare()</code> (V02).</strong> <code>$wpdb-&gt;prepare( "… '$slug' …", 0 )</code> is as unsafe as no <code>prepare()</code>. The script never looks inside it. PHPCS reports it as interpolated SQL.</li>
+        <li><strong>Output that does not start with <code>echo $</code> (V04 to V07, V09).</strong> <code>echo '&lt;input value="' . $_GET['q']</code>, <code>&lt;?=</code>, <code>printf</code>, <code>print</code> and <code>echo get_option()</code> all pass. Template code is mostly written this way.</li>
+        <li><strong>An escape call anywhere on the line (V08).</strong> The filter drops the whole line if it contains <code>esc_html</code>, even when the raw <code>$_GET</code> value is printed next to it.</li>
+        <li><strong>One nonce covers the plugin (V11, V12).</strong> The nonce check compares counts across all files. Two handlers and one <code>check_admin_referer()</code> is two uses against one check: no finding. A delete action through <code>$_GET</code> is not counted at all.</li>
+        <li><strong>Other upload paths (V13, V14).</strong> Only <code>move_uploaded_file(</code> is matched. <code>wp_handle_upload()</code> with <code>'test_type' =&gt; false</code> and <code>file_put_contents()</code> with the client’s file name both pass.</li>
+        <li><strong>Any wrapper around the variable (V15).</strong> <code>unserialize( base64_decode( $_COOKIE[…] ) )</code> starts with a function name, not <code>$</code>.</li>
+        <li><strong><code>WP_DEBUG</code> set to <code>1</code> (V16).</strong> The check greps for the word <code>true</code>.</li>
+      </ul>
+
+      <h2 id="false-alarms">Safe code, reported as errors</h2>
+      <figure>
+        <a href={safeShot.src} aria-label="Open full-size screenshot"><Image src={safeShot} widths={widths} sizes={sizes} alt="Terminal: wordpress.sh on S05 prints ERROR: REST API routes without proper permission_callback and the register_rest_route line for /version twice. On S08 it prints WARNING: WP_DEBUG is enabled for the line define( 'WP_DEBUG', false ); // set to true on local copies only. grep -n confirms that is the only WP_DEBUG line. Arrows point at the ERROR line and the flagged WP_DEBUG line." /></a>
+        <figcaption>A public read-only route is an error. <code>WP_DEBUG</code> set to false is “enabled” because a comment says “true”.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Every multi-line <code>register_rest_route()</code> is an error</strong> (S04), even with a real <code>current_user_can()</code> check, because the callback is on a later line. Most routes are written over several lines.</li>
+        <li><strong><code>'__return_true'</code> is always an error</strong> (S05). WordPress documents it as the way to mark a public endpoint, such as a version number or a list of published posts.</li>
+        <li><strong>A static query with no input</strong> (S02) is SQL injection, because it starts with a quote.</li>
+        <li><strong>A well-built settings form warns</strong> (S06): one <code>check_admin_referer()</code> and four sanitized <code>$_POST</code> fields is more than three uses per nonce call.</li>
+        <li><strong>Comments are code.</strong> A commented-out <code>echo $debug_info</code> is unescaped output (S09). A comment with the word “true” turns on <code>WP_DEBUG</code> (S08).</li>
+        <li><strong><code>allowed_classes =&gt; false</code> does not help</strong> (S07). Any <code>unserialize( $…</code> is an error. PHPCS also flags it, as a discouraged function.</li>
+      </ul>
+      <p>Two safe lines stayed quiet: a <code>prepare()</code> with <code>%d</code>, and <code>echo $name ? esc_html( $name ) : ''</code>. There is no ignore comment or allowlist.</p>
+
+      <h2 id="phpcs">The same files through PHPCS and WPCS</h2>
+      <ul>
+        <li><strong>31 of 40 bug lines flagged, 21 by the matching rule, 2 of 10 safe lines.</strong> We used the full <code>WordPress</code> standard, which turns on every WPCS sniff. Its escaping, prepared-SQL and nonce sniffs follow the actual output and query calls, so 14 of the 16 rewrites were reported.</li>
+        <li><strong>It has no REST permission check.</strong> T04, T05 and V10 got nothing. Here <code>wordpress.sh</code> is the only one of the two that looks.</li>
+        <li><strong>It does not read <code>wp-config.php</code> settings.</strong> Debug mode, salts and the table prefix (T08 to T10, V16) are not coding-standard questions. On <code>wp-config.php</code> its only WordPress rule was <code>GlobalVariablesOverride</code> for <code>$table_prefix</code>, in all 50 projects, plus comment style.</li>
+        <li><strong>Seven of the uncovered bugs got only the generic rules.</strong> A missing capability check, <code>nopriv</code>, <code>is_admin()</code>, LFI, path traversal and SSRF were flagged because the line reads raw input, not because PHPCS knows the bug. Sanitizing the input would silence it while the bug stays.</li>
+        <li><strong>It is noisy.</strong> Over the 50 projects it printed 439 messages; 120 came from the security and prepared-SQL sniffs. The rest were docblocks, comment punctuation and call layout. Run it with <code>--sniffs</code> or a ruleset if you only want the security part.</li>
+      </ul>
+      <p>Together the two flagged 37 of 40. Neither found V16 (<code>WP_DEBUG</code> as <code>1</code>), U13 (no <code>ABSPATH</code> guard) or U14 (a hard-coded <code>sk_live_</code> key). The dispatcher’s secrets scanner did warn about U14, and the audit still PASSED.</p>
+
+      <h2 id="layouts">Plugin and theme repos are never scanned</h2>
+      <p>We put the same plugin, with three textbook errors (T01, T02, T04), into six common project layouts and ran the dispatcher on each.</p>
+      <figure>
+        <a href={layoutsShot.src} aria-label="Open full-size screenshot"><Image src={layoutsShot} widths={widths} sizes={sizes} alt="Terminal: layouts.sh prints one line per layout. L1-full-install: detected php wordpress, Errors 3, exit 1. L2-plugin-repo: detected php, wordpress.sh not run, exit 0. L3-theme-repo: detected php, not run, exit 0. L4-bedrock: detected php wordpress, No WordPress installation detected, exit 0. L5-wp-content-repo: detected wordpress, Errors 3, exit 1. L6-public-subfolder: detected php wordpress, No WordPress installation detected, exit 0. Arrows point at L2, L3, L4 and L6." /></a>
+        <figcaption>Three textbook errors. Found in two layouts, missed with exit 0 in four.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>A plugin repo (L2) or theme repo (L3)</strong> has no <code>wp-config.php</code> and no <code>wp-content/</code>, so the dispatcher never runs <code>wordpress.sh</code>. It runs <code>php.sh</code>, which only scans <code>src/</code> and <code>Classes/</code> and prints “No PHP source directories found”. Result: PASSED.</li>
+        <li><strong>Bedrock (L4) and a <code>public/</code> subfolder (L6)</strong> are detected: the dispatcher finds <code>wp-config.php</code> up to four levels down. But it passes the repo root to <code>wordpress.sh</code>, which only looks at the root and answers “No WordPress installation detected”, exit 0.</li>
+        <li><strong>In a full install (L1), <code>php.sh</code> scans nothing too.</strong> WordPress has no <code>src/</code> or <code>Classes/</code> folder, so the 25-section PHP scanner prints two warnings and PASSED in every one of our 50 projects.</li>
+        <li><strong>Two workarounds worked.</strong> An empty <code>wp-content</code> folder in the plugin repo made the dispatcher run <code>wordpress.sh</code> on the root: 3 errors, exit 1. Running <code>wordpress.sh</code> on <code>web/</code> (Bedrock) or <code>public/</code> found the same 3. In Bedrock, <code>WP_DEBUG</code> lives in <code>config/application.php</code>, which the <code>wp-config.php</code> check never reads.</li>
+      </ul>
+
+      <h2 id="macos">On a stock Mac, only wp-config.php is checked</h2>
+      <figure>
+        <a href={bsdShot.src} aria-label="Open full-size screenshot"><Image src={bsdShot} widths={widths} sizes={sizes} alt="Terminal: with PATH=/usr/bin:/bin, bash is 3.2.57 and grep is BSD grep 2.6.0-FreeBSD. A loop runs wordpress.sh on T01 to T10. T01 to T07 print Errors: 0 | Warnings: 0. T08 prints Warnings: 1, T09 Errors: 1, T10 Warnings: 1. Arrows point at the grep version, T01 and T09." /></a>
+        <figcaption>The ten textbook cases with macOS’s own bash and grep. Only the three <code>wp-config.php</code> checks still work.</figcaption>
+      </figure>
+      <p>
+        <code>wordpress.sh</code> does not need bash 4, so it runs. But every code check uses <code>grep -P</code>,
+        BSD grep has no <code>-P</code>, and the script sends grep’s errors to <code>/dev/null</code>. T01 to T07
+        all came back clean. The <code>wp-config.php</code> checks use plain grep and still fired. Put GNU grep
+        first on <code>PATH</code>; <a href="/security-audit-skill-macos-bash-grep/">the macOS guide</a> shows how.
+      </p>
+
+      <h2 id="use">How to use it on a WordPress project</h2>
+      <ul>
+        <li>Check that the “Detected languages/frameworks” line says <code>wordpress</code> and that the WordPress section does not say “No WordPress installation detected”.</li>
+        <li>For a plugin or theme repo, run <code>wordpress.sh</code> yourself after <code>mkdir wp-content</code>, or point it at a WordPress tree that contains the plugin. For Bedrock, point it at <code>web/</code>.</li>
+        <li>Expect errors on every multi-line REST route and on <code>'__return_true'</code>. Read them; do not just silence them.</li>
+        <li>Treat PASSED as “none of these spellings appear”. Read the warnings too: unescaped output and <code>WP_DEBUG</code> never fail the run.</li>
+        <li>Run PHPCS with WPCS as well. It took 4.9 s for all 50 projects in one run and covers output, SQL and nonces much better. Check REST permissions and capability checks by reading the code.</li>
+      </ul>
+
+      <h2 id="run">The commands</h2>
+      <Cmd label="through the dispatcher, with GNU grep and bash 5 on PATH" code={`bash security-audit/scripts/security-audit-dispatcher.sh .`} />
+      <Cmd label="wordpress.sh on a plugin repo (it needs a wp-content folder to start)" code={`mkdir -p wp-content
+bash security-audit/scripts/scanners/wordpress.sh .`} />
+      <Cmd label="wordpress.sh on a Bedrock project" code={`bash security-audit/scripts/scanners/wordpress.sh web`} />
+      <Cmd label="install PHPCS with the WordPress Coding Standards" code={`composer config allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
+composer require --dev wp-coding-standards/wpcs`} />
+      <Cmd label="PHPCS, full WordPress standard" code={`vendor/bin/phpcs --standard=WordPress .`} />
+      <Cmd label="PHPCS, security sniffs only" code={`vendor/bin/phpcs --standard=WordPress --sniffs=WordPress.Security.EscapeOutput,WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput,WordPress.Security.SafeRedirect,WordPress.DB.PreparedSQL,WordPress.DB.PreparedSQLPlaceholders .`} />
+
+      <h2 id="method">How we tested, and what we did not</h2>
+      <ul>
+        <li>We wrote the 50 cases for this test: 10 textbook bugs, 16 rewrites, 14 bugs with no check and 10 safe lines. Each is one plugin file (U13 adds an include) plus a <code>wp-config.php</code>. WordPress itself was not installed and nothing was run in a browser.</li>
+        <li>We read <code>wordpress.sh</code> before writing the rewrites and safe lines, so they were chosen to probe the patterns. 11 of 40 is not a neutral benchmark.</li>
+        <li>Which PHPCS sniffs count as “the matching rule” is our call, and is listed in the table for every case.</li>
+        <li>Skill: commit a8b7c51 (SKILL.md says 2.12.2). Version 2.12.3 came out since; we compared the two commits on 19 Dec 2026 and only version numbers changed, not the scripts. Run with Homebrew bash 5.3.20 and GNU grep 3.12 on macOS 26.6.2. TruffleHog was not installed, so <code>secrets.sh</code> used its regex fallback.</li>
+        <li>PHPCS 3.13.6 with WPCS 3.4.1, PHPCSUtils 1.2.3 and PHPCSExtra 1.5.1, installed with Composer 2.11.4 on PHP 8.4.6.</li>
+        <li>Times are wall-clock totals for 50 projects on an Apple silicon Mac, one run each.</li>
+        <li>Screenshots are real zsh sessions in an xterm.js terminal. The only edit is the red arrows.</li>
+        <li>Not tested: a real plugin from wordpress.org, WordPress’s Plugin Check plugin, WPScan, Semgrep or Psalm on this bench, Linux, multisite, and asking Claude to audit the code with the skill’s references loaded. Claude reading the code would likely find more than the script.</li>
+        <li>We did not file an upstream issue.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      <strong>Independent and educational.</strong> securityauditskill.org is not the official website of the
+      security-audit skill and is not affiliated with, endorsed by or connected to Lufox Digital GmbH (formerly
+      Netresearch DTT GmbH), Anthropic, the WordPress project or WordPress Foundation, PHP_CodeSniffer, the
+      WordPress Coding Standards project or Roots. Names belong to their owners. The skill is developed by
+      <a href="https://www.lufox.de/" rel="noopener">Lufox</a>; its content is licensed CC BY-SA 4.0 and its code MIT.
+    </p>
+  </footer>
+</Base>
+
+<style>
+  .nav { border-bottom: 1px solid var(--line); }
+  .nav-row { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font: 500 16px/1 var(--sans); color: var(--text); text-decoration: none; }
+  .logo span { color: var(--muted); }
+  .src { font-size: 14px; }
+  article { max-width: 840px; padding: 64px 0 80px; }
+  article > p, li { max-width: 680px; color: var(--text-2); }
+  article > p { margin-top: 16px; }
+  article > .meta { margin: 0 0 20px; font: 400 13px/20px var(--mono); color: var(--muted); }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; max-width: 18ch; }
+  article > .lede { margin-top: 24px; font-size: 18px; line-height: 30px; }
+  h2 { font-size: 28px; line-height: 36px; letter-spacing: -0.01em; margin-top: 64px; }
+  h3 { font-size: 18px; line-height: 28px; margin-top: 40px; }
+  article :global(.cmd) { margin-top: 16px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line-strong); }
+  figure figcaption { margin-top: 12px; max-width: 680px; font-size: 14px; line-height: 22px; color: var(--muted); }
+  .scroll { margin-top: 20px; overflow-x: auto; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 24px; }
+  th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line-strong); }
+  td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.y { color: var(--ok); font-weight: 500; }
+  td.g { color: var(--text-2); font-weight: 500; }
+  td.n { color: var(--muted); }
+  td.fp { color: var(--bad); font-weight: 500; }
+  tr.group td { padding-top: 24px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-strong); }
+  .score { margin-top: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 760px; }
+  .score div { padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); }
+  .score b { display: block; font: 500 28px/1.1 var(--sans); color: var(--text); }
+  .score span { display: block; margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
+  @media (max-width: 640px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .muted { color: var(--muted); }
+  .sub { display: block; font-size: 12px; line-height: 18px; font-weight: 400; }
+  .mono { font: 400 13px/24px var(--mono); }
+  ul { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+  .foot { padding-top: 48px; padding-bottom: 64px; border-top: 1px solid var(--line); font-size: 14px; line-height: 22px; color: var(--text-2); }
+  .foot p { max-width: 760px; }
+  .foot strong { font-weight: 500; color: var(--text); }
+  @media (max-width: 640px) {
+    article { padding: 40px 0 64px; }
+    h1 { font-size: 34px; }
+    h2 { font-size: 24px; line-height: 32px; margin-top: 48px; }
+  }
+</style>
